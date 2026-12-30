@@ -5,7 +5,7 @@ A [MagicMirror²](https://magicmirror.builders/) module that animates multi-laye
 Everything runs locally with no external APIs, no API keys, and no runtime npm dependencies.
 
 <p align="center">
-  <img src="docs/demo-spray.gif" alt="MMM-StreetArt running on MagicMirror² with stock modules, spraying The Great Wave, Mona Lisa, and The Scream" width="360" />
+  <img src="docs/preview.gif" alt="MMM-StreetArt running on MagicMirror² with stock modules, spraying The Great Wave, Mona Lisa, and The Scream" width="360" />
 </p>
 
 Each piece is broken into separate color layers. For each stencil layer, the module places a cut-out template with corner tape and registration marks, sprays two passes with aerosol grain and overspray, peels the stencil diagonally off the glass, and moves on to the next color. Once a piece finishes, the animation loop shuts off completely during the hold period so idle CPU drops to zero.
@@ -85,7 +85,7 @@ Minimal working example:
 The module ships with three public-domain demo stencils created in the Studio (`demo_great_wave`, `demo_mona_lisa`, and `demo_the_scream`) and a browser-based Stencil Studio for adding your own artwork.
 
 <p align="center">
-  <img src="docs/studio-screenshot.png" alt="MMM-StreetArt Stencil Studio showing The Great Wave separated into five stencil layers" width="820" />
+  <img src="docs/studio.png" alt="MMM-StreetArt Stencil Studio showing The Great Wave separated into five stencil layers" width="820" />
 </p>
 
 1. Start the local studio server from the module folder (opens in your browser, no extra packages needed):
