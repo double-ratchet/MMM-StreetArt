@@ -1,0 +1,17 @@
+.mmm-street-art-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  width: 100%;
+  height: 100%;
+}
+
+.mmm-street-art-canvas {
+  display: block;
+  background: transparent;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  object-fit: contain;
+}

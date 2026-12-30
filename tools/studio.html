@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MMM-StreetArt Stencil Studio</title>
+<style>
+  :root {
+    --bg: #07090d; --panel: #10141c; --card: #151b26; --border: #222b3b;
+    --text: #e2e8f0; --muted: #8b97ab; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --danger: #f43f5e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  .app { display: grid; grid-template-columns: 320px 1fr 340px; height: 100vh; width: 100vw; }
+  aside { background: var(--panel); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  aside.left { border-right: 1px solid var(--border); }
+  aside.right { border-left: 1px solid var(--border); }
+  h1 { margin: 0; font-size: 15px; display: flex; align-items: center; justify-content: space-between; }
+  .badge { font-size: 10px; color: var(--accent); border: 1px solid rgba(56,189,248,0.4); padding: 2px 6px; border-radius: 4px; }
+  .sub { margin: -6px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .sec { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 5px; }
+  .dropzone {
+    border: 2px dashed #2e3b52; border-radius: 10px; padding: 16px 12px; text-align: center;
+    background: #0c1017; cursor: pointer; transition: border-color 0.14s, background 0.14s; font-size: 12px; color: var(--muted);
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(56,189,248,0.08); color: #fff; }
+  .dropzone strong { display: block; color: #f8fafc; margin-bottom: 3px; font-size: 13px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+  .field label span.val { color: var(--accent); font-family: monospace; }
+  input[type="text"], input[type="number"], select {
+    background: #0b0e14; color: #f8fafc; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; width: 100%;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .toggle { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 2px 0; }
+  .toggle input { accent-color: var(--accent); transform: scale(1.1); }
+  .btn {
+    background: #1a2230; color: #f8fafc; border: 1px solid var(--border); border-radius: 7px;
+    padding: 8px 10px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.12s;
+  }
+  .btn:hover { background: #232d40; border-color: #3a4a66; }
+  .btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .btn.primary:hover { background: #0369a1; }
+  .btn.ok { background: #16a34a; border-color: #22c55e; color: #fff; }
+  .btn.ok:hover { background: #15803d; }
+  .btn.sm { padding: 4px 7px; font-size: 11px; }
+  .btn.active { background: rgba(56,189,248,0.16); border-color: var(--accent); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .stage {
+    position: relative; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .stage-bar {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; background: rgba(14,18,26,0.88); border: 1px solid var(--border);
+    padding: 4px; border-radius: 8px; z-index: 10; backdrop-filter: blur(6px);
+  }
+  .stage-bar button { background: transparent; border: none; color: var(--muted); font-size: 11.5px; font-weight: 600; padding: 5px 11px; border-radius: 6px; cursor: pointer; }
+  .stage-bar button.active { background: #232d40; color: #fff; }
+  .stage-hint {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(14,18,26,0.86); border: 1px solid var(--border); padding: 5px 11px; border-radius: 6px;
+    font-family: monospace; font-size: 11px; color: #94a3b8; pointer-events: none;
+  }
+  canvas.view {
+    max-width: 94%; max-height: 86vh; width: auto; height: auto; background: #000;
+    box-shadow: 0 0 0 1px #1e2430; display: block;
+  }
+  canvas#editCanvas.eyedropper { cursor: crosshair; }
+  .layers { display: flex; flex-direction: column; gap: 7px; }
+  .lcard {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .lcard-top { display: flex; align-items: center; gap: 7px; }
+  .lcard-thumb { width: 34px; height: 34px; background: #000; border: 1px solid #2b3548; border-radius: 4px; object-fit: contain; flex-shrink: 0; }
+  .lcard-top input[type="color"] { width: 24px; height: 24px; border: none; background: transparent; padding: 0; cursor: pointer; }
+  .lcard-top input.lname { flex: 1; padding: 4px 6px; font-size: 11.5px; }
+  .lcard-acts { display: flex; gap: 3px; }
+  .lcard-acts button { background: #0d1118; color: #94a3b8; border: 1px solid #222b3b; border-radius: 4px; padding: 2px 5px; font-size: 11px; cursor: pointer; }
+  .lcard-acts button:hover { color: #fff; border-color: #475569; }
+  .lcard-bot { display: grid; grid-template-columns: 1fr 78px 54px; gap: 5px; align-items: center; font-size: 11px; }
+  .lcard-bot select, .lcard-bot input { padding: 3px 5px; font-size: 11px; }
+  .divider { height: 1px; background: var(--border); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- LEFT PANEL: SOURCE & SEPARATION -->
+  <aside class="left">
+    <h1>Stencil Studio <span class="badge" id="modeBadge">STUDIO</span></h1>
+    <p class="sub">Convert any image or transparent PNG layers into an animated <code>MMM-StreetArt</code> artwork.</p>
+
+    <div class="dropzone" id="dropzone">
+      <strong>Drop Image or Layer PNGs</strong>
+      Single .jpg/.png/.webp (auto-separate) or multiple transparent layer .png/.webp files
+      <input type="file" id="fileInput" accept="image/*" multiple style="display:none;">
+    </div>
+
+    <div class="divider"></div>
+    <div class="sec">Piece Metadata</div>
+    <div class="grid2">
+      <div class="field"><label>Piece ID</label><input type="text" id="metaId" value="my_stencil"></div>
+      <div class="field"><label>Year</label><input type="text" id="metaYear" value="2026"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>Title</label><input type="text" id="metaTitle" value="My Stencil"></div>
+      <div class="field"><label>Artist</label><input type="text" id="metaArtist" value="STREET ART"></div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="sec">Background &amp; Separation (Single Image)</div>
+
+    <label class="toggle"><span>Keep Full Background (Poster)</span><input type="checkbox" id="chkKeepBg"></label>
+    <label class="toggle"><span>Dark-Mirror Silhouette Lift</span><input type="checkbox" id="chkDarkLift" checked></label>
+    <label class="toggle"><span>Anti-Halo Edge Trim</span><input type="checkbox" id="chkAntiHalo" checked></label>
+
+    <div class="field">
+      <label><span>Background Tolerance</span><span class="val" id="valBgTol">30</span></label>
+      <input type="range" id="rngBgTol" min="5" max="90" step="1" value="30">
+    </div>
+    <div class="field">
+      <label><span>Stencil Layers</span><span class="val" id="valK">4</span></label>
+      <input type="range" id="rngK" min="2" max="7" step="1" value="4">
+    </div>
+
+    <div class="grid2">
+      <button class="btn" id="btnEyedrop">⊕ Click to Knock Out</button>
+      <button class="btn" id="btnResetBg">Reset Knockouts</button>
+    </div>
+    <button class="btn primary" id="btnSeparate" disabled>Re-Separate Layers</button>
+  </aside>
+
+  <!-- CENTER STAGE: EDIT COMPOSITE OR LIVE SPRAY PREVIEW -->
+  <main class="stage">
+    <div class="stage-bar">
+      <button id="tabComposite" class="active">Mirror Preview</button>
+      <button id="tabOriginal">Source Image</button>
+      <button id="tabSpray">▶ Live Spray Preview</button>
+    </div>
+    <canvas id="editCanvas" class="view"></canvas>
+    <canvas id="sprayCanvas" class="view" style="display:none;"></canvas>
+    <div class="stage-hint" id="stageHint">Drop an image on the left to start</div>
+  </main>
+
+  <!-- RIGHT PANEL: LAYER EDITOR & EXPORT -->
+  <aside class="right">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div class="sec" style="margin:0;">Stencil Layers (<span id="layerCount">0</span>)</div>
+      <button class="btn sm" id="btnAddHalo" disabled>+ Mist Halo</button>
+    </div>
+    <div class="layers" id="layersList"></div>
+    <div style="margin-top:auto;display:flex;flex-direction:column;gap:7px;padding-top:10px;border-top:1px solid var(--border);">
+      <button class="btn primary" id="btnPreviewSpray" disabled>▶ Preview Spray Animation</button>
+      <button class="btn ok" id="btnSaveDirect" style="display:none;" disabled>＋ Save Directly to MagicMirror</button>
+      <button class="btn" id="btnExportZip" disabled>⬇ Download Artwork Pack (.zip)</button>
+      <div id="exportNote" style="font-size:11px;color:var(--muted);line-height:1.35;">
+        Run <code>node --run studio</code> to enable 1-click direct save into <code>artworks/</code>, or unzip a downloaded pack there.
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="../engine.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // Store-mode ZIP writer (no external dependencies)
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[n] = c >>> 0;
+  }
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function buildZip(files) {
+    const enc = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+    for (const f of files) {
+      const nameBytes = enc.encode(f.name);
+      const data = f.data instanceof Uint8Array ? f.data : enc.encode(f.data);
+      const crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30 + nameBytes.length));
+      lh.setUint32(0, 0x04034b50, true);
+      lh.setUint16(4, 20, true);
+      lh.setUint32(14, crc, true);
+      lh.setUint32(18, data.length, true);
+      lh.setUint32(22, data.length, true);
+      lh.setUint16(26, nameBytes.length, true);
+      new Uint8Array(lh.buffer, 30).set(nameBytes);
+      localParts.push(new Uint8Array(lh.buffer), data);
+
+      const ch = new DataView(new ArrayBuffer(46 + nameBytes.length));
+      ch.setUint32(0, 0x02014b50, true);
+      ch.setUint16(4, 20, true);
+      ch.setUint16(6, 20, true);
+      ch.setUint32(16, crc, true);
+      ch.setUint32(20, data.length, true);
+      ch.setUint32(24, data.length, true);
+      ch.setUint16(28, nameBytes.length, true);
+      ch.setUint32(42, offset, true);
+      new Uint8Array(ch.buffer, 46).set(nameBytes);
+      centralParts.push(new Uint8Array(ch.buffer));
+      offset += lh.byteLength + data.length;
+    }
+    const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
+    const eocd = new DataView(new ArrayBuffer(22));
+    eocd.setUint32(0, 0x06054b50, true);
+    eocd.setUint16(8, files.length, true);
+    eocd.setUint16(10, files.length, true);
+    eocd.setUint32(12, cdSize, true);
+    eocd.setUint32(16, offset, true);
+    return new Blob([...localParts, ...centralParts, new Uint8Array(eocd.buffer)], { type: "application/zip" });
+  }
+
+  // --- Color math (CIELAB) ---
+  function rgbToLab(r, g, b) {
+    let sr = r / 255, sg = g / 255, sb = b / 255;
+    sr = sr <= 0.04045 ? sr / 12.92 : Math.pow((sr + 0.055) / 1.055, 2.4);
+    sg = sg <= 0.04045 ? sg / 12.92 : Math.pow((sg + 0.055) / 1.055, 2.4);
+    sb = sb <= 0.04045 ? sb / 12.92 : Math.pow((sb + 0.055) / 1.055, 2.4);
+    const x = (sr * 0.4124564 + sg * 0.3575761 + sb * 0.1804375) / 0.95047;
+    const y = (sr * 0.2126729 + sg * 0.7151522 + sb * 0.0721750);
+    const z = (sr * 0.0193339 + sg * 0.1191920 + sb * 0.9503041) / 1.08883;
+    const f = (t) => t > 0.008856 ? Math.cbrt(t) : (903.3 * t + 16) / 116;
+    const fx = f(x), fy = f(y), fz = f(z);
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  }
+  function rgbToHex(r, g, b) {
+    return "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+  }
+  function hexToRgb(hex) {
+    const c = hex.replace("#", "");
+    const n = parseInt(c, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  // --- Studio State ---
+  let sourceCanvas = null;
+  let W = 0, H = 0;
+  let manualKnockouts = []; // [{x, y}]
+  let eyedropActive = false;
+  let currentTab = "composite";
+  let layers = []; // [{ name, color, type, cap, passes, angle, maxDrips, canvas }]
+  let sprayEngine = null;
+
+  const editCanvas = document.getElementById("editCanvas");
+  const sprayCanvas = document.getElementById("sprayCanvas");
+  const stageHint = document.getElementById("stageHint");
+  const layersList = document.getElementById("layersList");
+  const layerCountEl = document.getElementById("layerCount");
+
+  function setTab(tab) {
+    currentTab = tab;
+    document.getElementById("tabComposite").classList.toggle("active", tab === "composite");
+    document.getElementById("tabOriginal").classList.toggle("active", tab === "original");
+    document.getElementById("tabSpray").classList.toggle("active", tab === "spray");
+    if (tab === "spray") {
+      editCanvas.style.display = "none";
+      sprayCanvas.style.display = "block";
+      runLiveSprayPreview();
+    } else {
+      if (sprayEngine) sprayEngine.stop();
+      sprayCanvas.style.display = "none";
+      editCanvas.style.display = "block";
+      renderEditStage();
+    }
+  }
+  document.getElementById("tabComposite").onclick = () => setTab("composite");
+  document.getElementById("tabOriginal").onclick = () => setTab("original");
+  document.getElementById("tabSpray").onclick = () => setTab("spray");
+
+  function renderEditStage() {
+    if (!W || !H) return;
+    editCanvas.width = W;
+    editCanvas.height = H;
+    const ctx = editCanvas.getContext("2d");
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, W, H);
+    if (currentTab === "original" && sourceCanvas) {
+      ctx.drawImage(sourceCanvas, 0, 0);
+      stageHint.textContent = eyedropActive
+        ? "Click any background region to knock it out"
+        : `Source image (${W}×${H})`;
+    } else {
+      for (const L of layers) ctx.drawImage(L.canvas, 0, 0);
+      stageHint.textContent = eyedropActive
+        ? "Click any area to knock out its contiguous color region"
+        : `Mirror preview (${layers.length} layers · ${W}×${H})`;
+    }
+  }
+
+  // --- Border + manual flood-fill background removal ---
+  function computeForegroundMask(imgData, w, h) {
+    const d = imgData.data;
+    const keepBg = document.getElementById("chkKeepBg").checked;
+    const tol = parseFloat(document.getElementById("rngBgTol").value);
+    const tol2 = tol * tol;
+    const fg = new Uint8Array(w * h);
+
+    // Check if image already has transparency
+    let hasAlpha = false;
+    for (let i = 3; i < d.length; i += 16) {
+      if (d[i] < 240) { hasAlpha = true; break; }
+    }
+    if (keepBg || hasAlpha) {
+      for (let i = 0; i < w * h; i++) fg[i] = d[i * 4 + 3] > 28 ? 1 : 0;
+    } else {
+      // Estimate border median color
+      const br = [], bg = [], bb = [];
+      for (let x = 0; x < w; x += 2) {
+        const i0 = x * 4, i1 = ((h - 1) * w + x) * 4;
+        br.push(d[i0], d[i1]); bg.push(d[i0 + 1], d[i1 + 1]); bb.push(d[i0 + 2], d[i1 + 2]);
+      }
+      for (let y = 0; y < h; y += 2) {
+        const i0 = y * w * 4, i1 = (y * w + w - 1) * 4;
+        br.push(d[i0], d[i1]); bg.push(d[i0 + 1], d[i1 + 1]); bb.push(d[i0 + 2], d[i1 + 2]);
+      }
+      br.sort((a, b) => a - b); bg.sort((a, b) => a - b); bb.sort((a, b) => a - b);
+      const mr = br[br.length >> 1], mg = bg[bg.length >> 1], mb = bb[bb.length >> 1];
+
+      const visited = new Uint8Array(w * h);
+      const q = new Int32Array(w * h);
+      let head = 0, tail = 0;
+      const push = (idx) => {
+        if (visited[idx]) return;
+        const dr = d[idx * 4] - mr, dg = d[idx * 4 + 1] - mg, db = d[idx * 4 + 2] - mb;
+        if (dr * dr + dg * dg + db * db <= tol2) {
+          visited[idx] = 1;
+          q[tail++] = idx;
+        }
+      };
+      for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+      while (head < tail) {
+        const idx = q[head++];
+        const x = idx % w, y = (idx - x) / w;
+        if (y > 0) push(idx - w);
+        if (y + 1 < h) push(idx + w);
+        if (x > 0) push(idx - 1);
+        if (x + 1 < w) push(idx + 1);
+      }
+      for (let i = 0; i < w * h; i++) fg[i] = visited[i] ? 0 : 1;
+    }
+
+    // Apply user click-to-knockout seeds
+    for (const pt of manualKnockouts) {
+      const sx = Math.max(0, Math.min(w - 1, Math.round(pt.x)));
+      const sy = Math.max(0, Math.min(h - 1, Math.round(pt.y)));
+      const si = sy * w + sx;
+      const sr = d[si * 4], sg = d[si * 4 + 1], sb = d[si * 4 + 2];
+      const vis = new Uint8Array(w * h);
+      const q = new Int32Array(w * h);
+      let head = 0, tail = 0;
+      vis[si] = 1; q[tail++] = si;
+      while (head < tail) {
+        const idx = q[head++];
+        fg[idx] = 0;
+        const x = idx % w, y = (idx - x) / w;
+        const neighbors = [];
+        if (y > 0) neighbors.push(idx - w);
+        if (y + 1 < h) neighbors.push(idx + w);
+        if (x > 0) neighbors.push(idx - 1);
+        if (x + 1 < w) neighbors.push(idx + 1);
+        for (const nb of neighbors) {
+          if (vis[nb] || !fg[nb]) continue;
+          const dr = d[nb * 4] - sr, dg = d[nb * 4 + 1] - sg, db = d[nb * 4 + 2] - sb;
+          if (dr * dr + dg * dg + db * db <= tol2 * 1.1) {
+            vis[nb] = 1; q[tail++] = nb;
+          }
+        }
+      }
+    }
+
+    // Optional 1px anti-halo trim
+    if (!keepBg && document.getElementById("chkAntiHalo").checked) {
+      const eroded = new Uint8Array(w * h);
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = y * w + x;
+          if (fg[i] && fg[i - 1] && fg[i + 1] && fg[i - w] && fg[i + w]) eroded[i] = 1;
+        }
+      }
+      return eroded;
+    }
+    return fg;
+  }
+
+  // --- Chroma-aware CIELAB K-means++ stencil separation ---
+  function separateSourceImage() {
+    if (!sourceCanvas) return;
+    const ctx = sourceCanvas.getContext("2d");
+    const imgData = ctx.getImageData(0, 0, W, H);
+    const d = imgData.data;
+    const fg = computeForegroundMask(imgData, W, H);
+    const k = parseInt(document.getElementById("rngK").value, 10);
+    const darkLift = document.getElementById("chkDarkLift").checked && !document.getElementById("chkKeepBg").checked;
+
+    // Collect foreground pixel indices & chroma-weighted sample
+    const fgIdx = [];
+    for (let i = 0; i < W * H; i++) if (fg[i]) fgIdx.push(i);
+    if (!fgIdx.length) { layers = []; renderLayersUI(); renderEditStage(); return; }
+
+    const sampleN = Math.min(fgIdx.length, 9000);
+    const stride = Math.max(1, Math.floor(fgIdx.length / sampleN));
+    const sampFeat = [];
+    const sampWeight = [];
+    for (let s = 0; s < fgIdx.length; s += stride) {
+      const i = fgIdx[s];
+      const [L, a, b] = rgbToLab(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+      const chroma = Math.hypot(a, b);
+      sampFeat.push([L, a * 1.35, b * 1.35]);
+      sampWeight.push(1 + 4 * Math.min(2, chroma / 40));
+    }
+
+    // Deterministic seeded PRNG
+    let seed = 424242;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    // K-means++ init with chroma weighting
+    const centers = [];
+    centers.push(sampFeat[Math.floor(rand() * sampFeat.length)].slice());
+    const minD2 = new Float32Array(sampFeat.length).fill(Infinity);
+    for (let c = 1; c < k; c++) {
+      let sum = 0;
+      const prev = centers[c - 1];
+      for (let i = 0; i < sampFeat.length; i++) {
+        const f = sampFeat[i];
+        const d2 = (f[0] - prev[0]) ** 2 + (f[1] - prev[1]) ** 2 + (f[2] - prev[2]) ** 2;
+        if (d2 < minD2[i]) minD2[i] = d2;
+        sum += minD2[i] * sampWeight[i];
+      }
+      let r = rand() * sum, pick = 0;
+      for (let i = 0; i < sampFeat.length; i++) {
+        r -= minD2[i] * sampWeight[i];
+        if (r <= 0) { pick = i; break; }
+      }
+      centers.push(sampFeat[pick].slice());
+    }
+
+    // 14 Lloyd iterations
+    for (let it = 0; it < 14; it++) {
+      const sums = Array.from({ length: k }, () => [0, 0, 0, 0]);
+      for (let i = 0; i < sampFeat.length; i++) {
+        const f = sampFeat[i];
+        let best = 0, bestD = Infinity;
+        for (let c = 0; c < k; c++) {
+          const cc = centers[c];
+          const d2 = (f[0] - cc[0]) ** 2 + (f[1] - cc[1]) ** 2 + (f[2] - cc[2]) ** 2;
+          if (d2 < bestD) { bestD = d2; best = c; }
+        }
+        const w = sampWeight[i];
+        sums[best][0] += f[0] * w; sums[best][1] += f[1] * w; sums[best][2] += f[2] * w; sums[best][3] += w;
+      }
+      for (let c = 0; c < k; c++) {
+        if (sums[c][3] > 0) {
+          centers[c][0] = sums[c][0] / sums[c][3];
+          centers[c][1] = sums[c][1] / sums[c][3];
+          centers[c][2] = sums[c][2] / sums[c][3];
+        }
+      }
+    }
+
+    // Assign every foreground pixel
+    const buckets = Array.from({ length: k }, () => ({ pixels: [], sr: 0, sg: 0, sb: 0 }));
+    for (let p = 0; p < fgIdx.length; p++) {
+      const i = fgIdx[p];
+      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+      const [L, a, lb] = rgbToLab(r, g, b);
+      const a1 = a * 1.35, b1 = lb * 1.35;
+      let best = 0, bestD = Infinity;
+      for (let c = 0; c < k; c++) {
+        const cc = centers[c];
+        const d2 = (L - cc[0]) ** 2 + (a1 - cc[1]) ** 2 + (b1 - cc[2]) ** 2;
+        if (d2 < bestD) { bestD = d2; best = c; }
+      }
+      buckets[best].pixels.push(i);
+      buckets[best].sr += r; buckets[best].sg += g; buckets[best].sb += b;
+    }
+
+    const totalFg = fgIdx.length;
+    const built = [];
+    for (const bk of buckets) {
+      if (bk.pixels.length < 80) continue;
+      let r = bk.sr / bk.pixels.length;
+      let g = bk.sg / bk.pixels.length;
+      let b = bk.sb / bk.pixels.length;
+      const [L, a, lb] = rgbToLab(r, g, b);
+      const chroma = Math.hypot(a, lb);
+      if (darkLift && L < 18 && chroma < 14) { r = 32; g = 44; b = 64; }
+      const hex = rgbToHex(r, g, b);
+
+      const lc = document.createElement("canvas");
+      lc.width = W; lc.height = H;
+      const lctx = lc.getContext("2d");
+      const outImg = lctx.createImageData(W, H);
+      const od = outImg.data;
+      const ri = Math.round(r), gi = Math.round(g), bi = Math.round(b);
+      let x0 = W, y0 = H, x1 = 0, y1 = 0;
+      for (const idx of bk.pixels) {
+        od[idx * 4] = ri; od[idx * 4 + 1] = gi; od[idx * 4 + 2] = bi; od[idx * 4 + 3] = 255;
+        const x = idx % W, y = (idx - x) / W;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      lctx.putImageData(outImg, 0, 0);
+
+      const isSpot = ((x1 - x0) / W < 0.44 && (y1 - y0) / H < 0.44);
+      built.push({
+        name: `Layer (${hex})`,
+        color: hex,
+        type: isSpot ? "spot" : "stencil",
+        cap: "stencil",
+        passes: 2,
+        angle: -12,
+        maxDrips: 0,
+        canvas: lc,
+        _sortAccent: (chroma > 32 && bk.pixels.length < totalFg * 0.28) ? 1 : 0,
+        _count: bk.pixels.length,
+      });
+    }
+    built.sort((a, b) => (a._sortAccent - b._sortAccent) || (b._count - a._count));
+    built.forEach((L, idx) => { L.angle = idx % 2 === 0 ? -12 : 14; });
+    layers = built;
+    renderLayersUI();
+    renderEditStage();
+    enableActions(true);
+  }
+
+  function enableActions(ok) {
+    document.getElementById("btnSeparate").disabled = !sourceCanvas;
+    document.getElementById("btnAddHalo").disabled = !ok;
+    document.getElementById("btnPreviewSpray").disabled = !ok;
+    document.getElementById("btnExportZip").disabled = !ok;
+    const btnDirect = document.getElementById("btnSaveDirect");
+    if (btnDirect) btnDirect.disabled = !ok;
+  }
+
+  function recolorLayerCanvas(L, newHex) {
+    const [r, g, b] = hexToRgb(newHex);
+    const ctx = L.canvas.getContext("2d");
+    const img = ctx.getImageData(0, 0, W, H);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] > 0) { d[i] = r; d[i + 1] = g; d[i + 2] = b; }
+    }
+    ctx.putImageData(img, 0, 0);
+    L.color = newHex.toUpperCase();
+  }
+
+  function renderLayersUI() {
+    layerCountEl.textContent = layers.length;
+    layersList.innerHTML = "";
+    layers.forEach((L, i) => {
+      const card = document.createElement("div");
+      card.className = "lcard";
+      const thumbUrl = L.canvas.toDataURL("image/png");
+      card.innerHTML = `
+        <div class="lcard-top">
+          <img class="lcard-thumb" src="${thumbUrl}">
+          <input type="color" value="${L.color}" title="Layer paint color">
+          <input class="lname" type="text">
+          <div class="lcard-acts">
+            <button data-act="up" title="Move earlier">↑</button>
+            <button data-act="down" title="Move later">↓</button>
+            <button data-act="merge" title="Merge into layer below">⊕</button>
+            <button data-act="del" title="Delete layer">×</button>
+          </div>
+        </div>
+        <div class="lcard-bot">
+          <select class="ltype">
+            <option value="stencil" ${L.type === "stencil" ? "selected" : ""}>Stencil Plate</option>
+            <option value="spot" ${L.type === "spot" ? "selected" : ""}>Spot Accent</option>
+            <option value="freehand" ${L.type === "freehand" ? "selected" : ""}>Freehand Tag</option>
+            <option value="drip_block" ${L.type === "drip_block" ? "selected" : ""}>Drip Block</option>
+            <option value="mist" ${L.type === "mist" ? "selected" : ""}>Fat-Cap Mist</option>
+          </select>
+          <input type="number" class="ldrips" min="0" max="12" value="${L.maxDrips}" title="Gravity drips">
+          <input type="number" class="langle" min="-80" max="80" value="${L.angle}" title="Sweep angle">
+        </div>`;
+      card.querySelector(".lname").value = L.name;
+
+      card.querySelector('input[type="color"]').oninput = (e) => {
+        recolorLayerCanvas(L, e.target.value);
+        card.querySelector(".lcard-thumb").src = L.canvas.toDataURL("image/png");
+        renderEditStage();
+      };
+      card.querySelector(".lname").oninput = (e) => { L.name = e.target.value; };
+      card.querySelector(".ltype").onchange = (e) => {
+        L.type = e.target.value;
+        L.cap = L.type === "mist" ? "fat" : (L.type === "freehand" ? "skinny" : "stencil");
+        L.passes = (L.type === "mist" || L.type === "freehand" || L.type === "drip_block") ? 1 : 2;
+      };
+      card.querySelector(".ldrips").onchange = (e) => { L.maxDrips = parseInt(e.target.value || "0", 10); };
+      card.querySelector(".langle").onchange = (e) => { L.angle = parseFloat(e.target.value || "0"); };
+
+      card.querySelectorAll(".lcard-acts button").forEach((b) => {
+        b.onclick = () => {
+          const act = b.dataset.act;
+          if (act === "up" && i > 0) { [layers[i - 1], layers[i]] = [layers[i], layers[i - 1]]; }
+          else if (act === "down" && i < layers.length - 1) { [layers[i + 1], layers[i]] = [layers[i], layers[i + 1]]; }
+          else if (act === "merge" && i < layers.length - 1) {
+            const dst = layers[i + 1].canvas.getContext("2d");
+            const tmp = document.createElement("canvas");
+            tmp.width = W; tmp.height = H;
+            const tctx = tmp.getContext("2d");
+            tctx.drawImage(L.canvas, 0, 0);
+            tctx.drawImage(layers[i + 1].canvas, 0, 0);
+            dst.clearRect(0, 0, W, H);
+            dst.drawImage(tmp, 0, 0);
+            layers.splice(i, 1);
+          } else if (act === "del") {
+            layers.splice(i, 1);
+          }
+          renderLayersUI();
+          renderEditStage();
+          enableActions(layers.length > 0);
+        };
+      });
+      layersList.appendChild(card);
+    });
+  }
+
+  // --- Extract freehand strokes & drip spawns in pure JS for manifest ---
+  function extractFreehandStrokesJS(imgData, w, h) {
+    const d = imgData.data;
+    const pts = [];
+    const step = 14;
+    for (let y = 7; y < h; y += step) {
+      for (let x = 7; x < w; x += step) {
+        if (d[(y * w + x) * 4 + 3] > 70) pts.push([x, y, 12]);
+      }
+    }
+    const used = new Uint8Array(pts.length);
+    const strokes = [];
+    while (true) {
+      let best = -1, bestK = 1e18;
+      for (let i = 0; i < pts.length; i++) {
+        if (!used[i]) {
+          const k = pts[i][0] * 1.45 + pts[i][1] * 0.32;
+          if (k < bestK) { bestK = k; best = i; }
+        }
+      }
+      if (best === -1) break;
+      const chain = [];
+      let cur = best, pdx = 0, pdy = 1;
+      while (cur !== -1) {
+        used[cur] = 1;
+        const [cx, cy, cr] = pts[cur];
+        chain.push([cx, cy, cr]);
+        let nxt = -1, bestD = 1e18;
+        for (let j = 0; j < pts.length; j++) {
+          if (used[j]) continue;
+          const dx = pts[j][0] - cx, dy = pts[j][1] - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 38) {
+            const dot = (dx * pdx + dy * pdy) / Math.max(1e-3, dist);
+            const cost = dist * (1.18 - 0.28 * dot);
+            if (cost < bestD) { bestD = cost; nxt = j; }
+          }
+        }
+        if (nxt !== -1) {
+          const ndx = pts[nxt][0] - cx, ndy = pts[nxt][1] - cy;
+          const nd = Math.max(1e-3, Math.hypot(ndx, ndy));
+          pdx = ndx / nd; pdy = ndy / nd;
+        }
+        cur = nxt;
+      }
+      if (chain.length >= 2) strokes.push(chain);
+    }
+    return strokes;
+  }
+
+  function findDripSpawnsJS(imgData, w, h, maxDrips) {
+    if (maxDrips <= 0) return [];
+    const d = imgData.data;
+    const cands = [];
+    const step = Math.max(6, Math.floor(w / 60));
+    for (let x = 4; x < w - 4; x += step) {
+      for (let y = 12; y < h - 12; y++) {
+        if (d[(y * w + x) * 4 + 3] > 120 && d[((y + 1) * w + x) * 4 + 3] <= 120) {
+          let thick = 0;
+          for (let dy = 1; dy < Math.min(36, y); dy++) {
+            if (d[((y - dy) * w + x) * 4 + 3] > 120) thick++; else break;
+          }
+          if (thick >= 10) cands.push([thick + (y / h) * 20, x, y, thick]);
+        }
+      }
+    }
+    cands.sort((a, b) => b[0] - a[0]);
+    const out = [];
+    const minDx = Math.max(24, Math.floor(w / 14));
+    for (const [, x, y, thick] of cands) {
+      if (out.every((o) => Math.abs(o.x - x) >= minDx || Math.abs(o.y - y) >= 60)) {
+        out.push({ x, y, maxLen: Math.min(95, Math.round(22 + thick * 1.35)) });
+        if (out.length >= maxDrips) break;
+      }
+    }
+    return out;
+  }
+
+  async function buildManifestAndBlobs() {
+    const id = (document.getElementById("metaId").value.trim() || "my_stencil").replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase();
+    const title = document.getElementById("metaTitle").value.trim() || id;
+    const artist = document.getElementById("metaArtist").value.trim() || "STREET ART";
+    const year = document.getElementById("metaYear").value.trim() || "";
+
+    const manifestLayers = [];
+    const files = [];
+
+    for (let i = 0; i < layers.length; i++) {
+      const L = layers[i];
+      const ctx = L.canvas.getContext("2d");
+      const imgData = ctx.getImageData(0, 0, W, H);
+      const d = imgData.data;
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (d[(y * W + x) * 4 + 3] > 6) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x;
+            if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+        }
+      }
+      if (x1 < x0) continue;
+      const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+      const crop = document.createElement("canvas");
+      crop.width = cw; crop.height = ch;
+      crop.getContext("2d").drawImage(L.canvas, x0, y0, cw, ch, 0, 0, cw, ch);
+
+      const dataUri = crop.toDataURL("image/webp", L.type === "mist" ? 0.88 : 1.0);
+      const isPngFallback = dataUri.startsWith("data:image/png");
+      const mimeType = isPngFallback ? "image/png" : "image/webp";
+      const ext = isPngFallback ? "png" : "webp";
+      const blob = await new Promise((res) => crop.toBlob(res, mimeType, L.type === "mist" ? 0.88 : 1.0));
+      const arrBuf = new Uint8Array(await blob.arrayBuffer());
+      const fname = `layer_${manifestLayers.length}.${ext}`;
+
+      const entry = {
+        id: manifestLayers.length + 1,
+        name: L.name,
+        type: L.type,
+        color: L.color,
+        cap: L.cap || (L.type === "mist" ? "fat" : (L.type === "freehand" ? "skinny" : "stencil")),
+        x: x0, y: y0, w: cw, h: ch,
+        passes: L.passes || (L.type === "mist" || L.type === "freehand" || L.type === "drip_block" ? 1 : 2),
+        angle: L.angle,
+        speed: 1.0,
+        drips: findDripSpawnsJS(imgData, W, H, L.maxDrips),
+        file: fname,
+        dataUri,
+      };
+      if (L.type === "freehand") {
+        entry.strokes = extractFreehandStrokesJS(imgData, W, H);
+      }
+      manifestLayers.push(entry);
+      files.push({ name: `${id}/${fname}`, data: arrBuf });
+    }
+
+    const cleanManifest = {
+      id, title, artist, year, width: W, height: H,
+      layers: manifestLayers.map(({ dataUri: _dataUri, ...rest }) => rest),
+    };
+    const previewManifest = { id, title, artist, year, width: W, height: H, layers: manifestLayers };
+    const apiLayers = manifestLayers.map((L) => ({
+      file: L.file,
+      base64: L.dataUri.split(",")[1],
+    }));
+    files.push({ name: `${id}/manifest.json`, data: JSON.stringify(cleanManifest) });
+    return { id, cleanManifest, previewManifest, apiLayers, files };
+  }
+
+  async function runLiveSprayPreview() {
+    if (!layers.length || typeof window.StreetArtEngine !== "function") return;
+    const { previewManifest } = await buildManifestAndBlobs();
+    if (!sprayEngine) {
+      sprayEngine = new window.StreetArtEngine(sprayCanvas, {
+        stencilMode: "cutout",
+        stencilVisibility: 0.78,
+        spraySpeed: 1.0,
+        spraySize: 1.25,
+        holdSeconds: 8,
+        showCaption: false,
+        onStatus(info) {
+          stageHint.textContent = `${info.label} · ${info.fps} fps · ${info.elapsed}s`;
+        },
+      });
+    }
+    sprayEngine.loadPiece(previewManifest);
+  }
+
+  // --- File loading (single image OR multiple pre-separated layer PNGs) ---
+  async function handleFiles(fileList) {
+    const arr = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
+    if (!arr.length) return;
+    arr.sort((a, b) => a.name.localeCompare(b.name));
+
+    const loadImg = (f) => new Promise((res, rej) => {
+      const objUrl = URL.createObjectURL(f);
+      const im = new Image();
+      im.onload = () => { URL.revokeObjectURL(objUrl); res({ file: f, img: im }); };
+      im.onerror = (err) => { URL.revokeObjectURL(objUrl); rej(err); };
+      im.src = objUrl;
+    });
+    const loaded = await Promise.all(arr.map(loadImg));
+    const baseName = arr[0].name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase();
+    document.getElementById("metaId").value = baseName;
+    document.getElementById("metaTitle").value = baseName.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+    const maxPx = 720;
+    const im0 = loaded[0].img;
+    const sc = maxPx / Math.max(im0.naturalWidth, im0.naturalHeight);
+    W = Math.max(64, Math.round(im0.naturalWidth * sc));
+    H = Math.max(64, Math.round(im0.naturalHeight * sc));
+    manualKnockouts = [];
+
+    if (loaded.length === 1) {
+      sourceCanvas = document.createElement("canvas");
+      sourceCanvas.width = W; sourceCanvas.height = H;
+      sourceCanvas.getContext("2d").drawImage(im0, 0, 0, W, H);
+      separateSourceImage();
+    } else {
+      sourceCanvas = null;
+      layers = loaded.map(({ file, img }, idx) => {
+        const lc = document.createElement("canvas");
+        lc.width = W; lc.height = H;
+        const lctx = lc.getContext("2d");
+        lctx.drawImage(img, 0, 0, W, H);
+        const d = lctx.getImageData(0, 0, W, H).data;
+        let sr = 0, sg = 0, sb = 0, cnt = 0;
+        for (let i = 0; i < d.length; i += 16) {
+          if (d[i + 3] > 60) { sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; cnt++; }
+        }
+        const hex = cnt ? rgbToHex(sr / cnt, sg / cnt, sb / cnt) : "#FFFFFF";
+        return {
+          name: file.name.replace(/\.[^.]+$/, ""),
+          color: hex,
+          type: "stencil",
+          cap: "stencil",
+          passes: 2,
+          angle: idx % 2 === 0 ? -12 : 14,
+          maxDrips: 0,
+          canvas: lc,
+        };
+      });
+      renderLayersUI();
+      renderEditStage();
+      enableActions(true);
+    }
+    setTab("composite");
+  }
+
+  // --- Wire UI events ---
+  const dz = document.getElementById("dropzone");
+  const fi = document.getElementById("fileInput");
+  dz.onclick = () => fi.click();
+  dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("drag"); };
+  dz.ondragleave = () => dz.classList.remove("drag");
+  dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("drag"); handleFiles(e.dataTransfer.files); };
+  fi.onchange = (e) => handleFiles(e.target.files);
+
+  document.getElementById("rngBgTol").oninput = (e) => { document.getElementById("valBgTol").textContent = e.target.value; };
+  document.getElementById("rngK").oninput = (e) => { document.getElementById("valK").textContent = e.target.value; };
+  document.getElementById("btnSeparate").onclick = () => separateSourceImage();
+  ["chkKeepBg", "chkDarkLift", "chkAntiHalo", "rngBgTol", "rngK"].forEach((id) => {
+    document.getElementById(id).onchange = () => { if (sourceCanvas) separateSourceImage(); };
+  });
+
+  const btnEye = document.getElementById("btnEyedrop");
+  btnEye.onclick = () => {
+    eyedropActive = !eyedropActive;
+    btnEye.classList.toggle("active", eyedropActive);
+    editCanvas.classList.toggle("eyedropper", eyedropActive);
+    renderEditStage();
+  };
+  document.getElementById("btnResetBg").onclick = () => {
+    manualKnockouts = [];
+    if (sourceCanvas) separateSourceImage();
+  };
+  editCanvas.onclick = (e) => {
+    if (!eyedropActive || !sourceCanvas) return;
+    const rect = editCanvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (W / rect.width);
+    const y = (e.clientY - rect.top) * (H / rect.height);
+    manualKnockouts.push({ x, y });
+    separateSourceImage();
+  };
+
+  document.getElementById("btnAddHalo").onclick = () => {
+    if (!W || !H) return;
+    const hc = document.createElement("canvas");
+    hc.width = W; hc.height = H;
+    const hctx = hc.getContext("2d");
+    const g = hctx.createRadialGradient(W * 0.5, H * 0.48, 0, W * 0.5, H * 0.48, Math.min(W, H) * 0.46);
+    g.addColorStop(0, "rgba(100,116,139,0.36)");
+    g.addColorStop(0.6, "rgba(100,116,139,0.14)");
+    g.addColorStop(1, "rgba(100,116,139,0)");
+    hctx.fillStyle = g;
+    hctx.fillRect(0, 0, W, H);
+    layers.unshift({
+      name: "Atmospheric Mist",
+      color: "#64748B",
+      type: "mist",
+      cap: "fat",
+      passes: 1,
+      angle: -10,
+      maxDrips: 0,
+      canvas: hc,
+    });
+    renderLayersUI();
+    renderEditStage();
+  };
+
+  document.getElementById("btnPreviewSpray").onclick = () => setTab("spray");
+
+  // Detect local `node --run studio` server for direct save
+  let serverReady = false;
+  (async function detectStudioServer() {
+    if (location.protocol === "file:") return;
+    try {
+      const r = await fetch("/api/info", { cache: "no-store" });
+      if (!r.ok) return;
+      const info = await r.json();
+      if (info && info.ok) {
+        serverReady = true;
+        document.getElementById("modeBadge").textContent = "CONNECTED";
+        document.getElementById("btnSaveDirect").style.display = "block";
+        document.getElementById("exportNote").innerHTML =
+          "Saves straight into <code>artworks/</code>. Restart MagicMirror to display.";
+      }
+    } catch {
+      // Static file mode: keep .zip export
+    }
+  })();
+
+  document.getElementById("btnSaveDirect").onclick = async () => {
+    if (!serverReady) return;
+    const btn = document.getElementById("btnSaveDirect");
+    btn.disabled = true;
+    const origText = btn.textContent;
+    btn.textContent = "Saving...";
+    try {
+      const { id, cleanManifest, apiLayers } = await buildManifestAndBlobs();
+      const resp = await fetch("/api/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, manifest: cleanManifest, layers: apiLayers }),
+      });
+      const res = await resp.json();
+      if (!resp.ok || !res.ok) throw new Error(res.error || "Save failed");
+      stageHint.textContent = `Saved to ${res.relPath}/ (${res.layerCount} layers). Restart MagicMirror to display.`;
+      btn.textContent = `Saved to ${res.relPath}/`;
+      setTimeout(() => { btn.textContent = origText; btn.disabled = false; }, 2200);
+    } catch (err) {
+      stageHint.textContent = "Save error: " + err.message;
+      btn.textContent = origText;
+      btn.disabled = false;
+    }
+  };
+
+  document.getElementById("btnExportZip").onclick = async () => {
+    const { id, files } = await buildManifestAndBlobs();
+    const zipBlob = buildZip(files);
+    const zipUrl = URL.createObjectURL(zipBlob);
+    const a = document.createElement("a");
+    a.href = zipUrl;
+    a.download = `${id}.zip`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(zipUrl), 1000);
+    stageHint.textContent = `Exported ${id}.zip (${(zipBlob.size / 1024).toFixed(1)} KB)`;
+  };
+})();
+</script>
+</body>
+</html>

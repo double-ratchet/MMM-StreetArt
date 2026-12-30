@@ -1,0 +1,29 @@
+{
+  "name": "mmm-streetart",
+  "version": "1.0.0",
+  "description": "Multi-layer stencil spray-painting animation module for MagicMirror².",
+  "main": "MMM-StreetArt.js",
+  "author": "double-ratchet",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/double-ratchet/MMM-StreetArt.git"
+  },
+  "homepage": "https://github.com/double-ratchet/MMM-StreetArt#readme",
+  "bugs": {
+    "url": "https://github.com/double-ratchet/MMM-StreetArt/issues"
+  },
+  "scripts": {
+    "studio": "node tools/studio_server.js"
+  },
+  "keywords": [
+    "magicmirror",
+    "smart home",
+    "street-art",
+    "stencil",
+    "canvas"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
