@@ -78,7 +78,7 @@
   .lcard-acts { display: flex; gap: 3px; }
   .lcard-acts button { background: #0d1118; color: #94a3b8; border: 1px solid #222b3b; border-radius: 4px; padding: 2px 5px; font-size: 11px; cursor: pointer; }
   .lcard-acts button:hover { color: #fff; border-color: #475569; }
-  .lcard-bot { display: grid; grid-template-columns: 1fr 78px 54px; gap: 5px; align-items: center; font-size: 11px; }
+  .lcard-bot { display: grid; grid-template-columns: 1fr 78px 46px 46px; gap: 5px; align-items: center; font-size: 11px; }
   .lcard-bot select, .lcard-bot input { padding: 3px 5px; font-size: 11px; }
   .divider { height: 1px; background: var(--border); }
 </style>
@@ -110,7 +110,7 @@
     <div class="divider"></div>
     <div class="sec">Background &amp; Separation (Single Image)</div>
 
-    <label class="toggle"><span>Keep Full Background (Poster)</span><input type="checkbox" id="chkKeepBg"></label>
+    <label class="toggle"><span>Keep Full Background (Poster)</span><input type="checkbox" id="chkKeepBg" checked></label>
     <label class="toggle"><span>Dark-Mirror Silhouette Lift</span><input type="checkbox" id="chkDarkLift" checked></label>
     <label class="toggle"><span>Anti-Halo Edge Trim</span><input type="checkbox" id="chkAntiHalo" checked></label>
 
@@ -512,11 +512,12 @@
       lctx.putImageData(outImg, 0, 0);
 
       const isSpot = ((x1 - x0) / W < 0.44 && (y1 - y0) / H < 0.44);
+      const autoCap = pickAutoCap(outImg, W, H, isSpot);
       built.push({
         name: `Layer (${hex})`,
         color: hex,
         type: isSpot ? "spot" : "stencil",
-        cap: "stencil",
+        cap: autoCap,
         passes: 2,
         angle: -12,
         maxDrips: 0,
@@ -531,6 +532,45 @@
     renderLayersUI();
     renderEditStage();
     enableActions(true);
+  }
+
+  function pickAutoCap(imgData, w, h, isSpot) {
+    const d = imgData.data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    let ink = 0;
+    let edges = 0;
+    for (let y = 0; y < h; y += 2) {
+      for (let x = 0; x < w; x += 2) {
+        if (d[(y * w + x) * 4 + 3] <= 60) continue;
+        ink++;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (
+          x < 2 || x + 2 >= w || y < 2 || y + 2 >= h ||
+          d[(y * w + (x - 2)) * 4 + 3] <= 60 ||
+          d[(y * w + (x + 2)) * 4 + 3] <= 60 ||
+          d[((y - 2) * w + x) * 4 + 3] <= 60 ||
+          d[((y + 2) * w + x) * 4 + 3] <= 60
+        ) {
+          edges++;
+        }
+      }
+    }
+    if (ink === 0 || x1 < x0) return "stencil";
+    const cw = x1 - x0 + 2;
+    const ch = y1 - y0 + 2;
+    const bboxFrac = (cw * ch) / Math.max(1, w * h);
+    const fillDensity = (ink * 4) / Math.max(1, cw * ch);
+    const edgeRatio = edges / ink;
+    if (isSpot || bboxFrac < 0.20 || fillDensity < 0.12 || edgeRatio > 0.58) {
+      return "skinny";
+    }
+    if (bboxFrac >= 0.42 && fillDensity >= 0.34 && edgeRatio < 0.24) {
+      return "fat";
+    }
+    return "stencil";
   }
 
   function enableActions(ok) {
@@ -574,12 +614,17 @@
           </div>
         </div>
         <div class="lcard-bot">
-          <select class="ltype">
+          <select class="ltype" title="Layer style">
             <option value="stencil" ${L.type === "stencil" ? "selected" : ""}>Stencil Plate</option>
             <option value="spot" ${L.type === "spot" ? "selected" : ""}>Spot Accent</option>
             <option value="freehand" ${L.type === "freehand" ? "selected" : ""}>Freehand Tag</option>
             <option value="drip_block" ${L.type === "drip_block" ? "selected" : ""}>Drip Block</option>
             <option value="mist" ${L.type === "mist" ? "selected" : ""}>Fat-Cap Mist</option>
+          </select>
+          <select class="lcap" title="Nozzle spray size">
+            <option value="fat" ${L.cap === "fat" ? "selected" : ""}>Fat Cap</option>
+            <option value="stencil" ${L.cap === "stencil" ? "selected" : ""}>Med Cap</option>
+            <option value="skinny" ${L.cap === "skinny" ? "selected" : ""}>Skinny</option>
           </select>
           <input type="number" class="ldrips" min="0" max="12" value="${L.maxDrips}" title="Gravity drips">
           <input type="number" class="langle" min="-80" max="80" value="${L.angle}" title="Sweep angle">
@@ -594,9 +639,13 @@
       card.querySelector(".lname").oninput = (e) => { L.name = e.target.value; };
       card.querySelector(".ltype").onchange = (e) => {
         L.type = e.target.value;
-        L.cap = L.type === "mist" ? "fat" : (L.type === "freehand" ? "skinny" : "stencil");
+        if (L.type === "mist") L.cap = "fat";
+        else if (L.type === "freehand" || L.type === "spot") L.cap = "skinny";
+        else L.cap = pickAutoCap(L.canvas.getContext("2d").getImageData(0, 0, W, H), W, H, false);
+        card.querySelector(".lcap").value = L.cap;
         L.passes = (L.type === "mist" || L.type === "freehand" || L.type === "drip_block") ? 1 : 2;
       };
+      card.querySelector(".lcap").onchange = (e) => { L.cap = e.target.value; };
       card.querySelector(".ldrips").onchange = (e) => { L.maxDrips = parseInt(e.target.value || "0", 10); };
       card.querySelector(".langle").onchange = (e) => { L.angle = parseFloat(e.target.value || "0"); };
 
@@ -606,14 +655,18 @@
           if (act === "up" && i > 0) { [layers[i - 1], layers[i]] = [layers[i], layers[i - 1]]; }
           else if (act === "down" && i < layers.length - 1) { [layers[i + 1], layers[i]] = [layers[i], layers[i + 1]]; }
           else if (act === "merge" && i < layers.length - 1) {
-            const dst = layers[i + 1].canvas.getContext("2d");
+            const merged = layers[i + 1];
+            const dst = merged.canvas.getContext("2d");
             const tmp = document.createElement("canvas");
             tmp.width = W; tmp.height = H;
             const tctx = tmp.getContext("2d");
             tctx.drawImage(L.canvas, 0, 0);
-            tctx.drawImage(layers[i + 1].canvas, 0, 0);
+            tctx.drawImage(merged.canvas, 0, 0);
             dst.clearRect(0, 0, W, H);
             dst.drawImage(tmp, 0, 0);
+            if (merged.type !== "mist" && merged.type !== "freehand") {
+              merged.cap = pickAutoCap(dst.getImageData(0, 0, W, H), W, H, merged.type === "spot");
+            }
             layers.splice(i, 1);
           } else if (act === "del") {
             layers.splice(i, 1);
@@ -832,7 +885,8 @@
         lc.width = W; lc.height = H;
         const lctx = lc.getContext("2d");
         lctx.drawImage(img, 0, 0, W, H);
-        const d = lctx.getImageData(0, 0, W, H).data;
+        const imgData = lctx.getImageData(0, 0, W, H);
+        const d = imgData.data;
         let sr = 0, sg = 0, sb = 0, cnt = 0;
         for (let i = 0; i < d.length; i += 16) {
           if (d[i + 3] > 60) { sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; cnt++; }
@@ -842,7 +896,7 @@
           name: file.name.replace(/\.[^.]+$/, ""),
           color: hex,
           type: "stencil",
-          cap: "stencil",
+          cap: pickAutoCap(imgData, W, H, false),
           passes: 2,
           angle: idx % 2 === 0 ? -12 : 14,
           maxDrips: 0,

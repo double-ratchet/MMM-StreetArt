@@ -85,7 +85,7 @@ Minimal working example:
 The module ships with three public-domain demo stencils created in the Studio (`demo_great_wave`, `demo_mona_lisa`, and `demo_the_scream`) and a browser-based Stencil Studio for adding your own artwork.
 
 <p align="center">
-  <img src="docs/studio.png" alt="MMM-StreetArt Stencil Studio showing The Great Wave separated into five stencil layers" width="820" />
+  <img src="docs/studio.gif" alt="MMM-StreetArt Stencil Studio importing The Great Wave, separating it into five stencil layers, and previewing the live spray animation" width="820" />
 </p>
 
 1. Start the local studio server from the module folder (opens in your browser, no extra packages needed):
@@ -95,7 +95,7 @@ The module ships with three public-domain demo stencils created in the Studio (`
    ```
    On Node versions older than 22, run `node tools/studio_server.js` instead.
 2. Drag and drop any `.jpg`, `.png`, or `.webp` image, or drop a set of pre-separated transparent layer `.png` files.
-3. Adjust the layer count and background tolerance, or use **Click to Knock Out** to erase leftover regions. You can reorder, merge, recolor, or delete layers on the right, and set each layer's spray style:
+3. Adjust the layer count, nozzle cap (`Fat Cap`, `Med Cap`, or `Skinny`, auto-selected per layer based on coverage and detail), or uncheck **Keep Full Background (Poster)** to knock out plain solid margins (with **Click to Knock Out** for leftover regions). You can reorder, merge, recolor, or delete layers on the right, and set each layer's spray style:
    - `Stencil Plate`: full cut-out template with two spray passes and a diagonal peel.
    - `Spot Accent`: compact stencil card for small color accents.
    - `Freehand Tag`: sprays directly along stroke paths without a stencil sheet.
@@ -109,7 +109,7 @@ If your mirror runs on a headless Raspberry Pi, you can clone the repo on your l
 ### Tips for best results
 
 - High-contrast posters, logos, vector graphics, and screenprints separate into crisp layers. Busy photographs will look heavily posterized.
-- If an image relies on a light or colored background to define faces or silhouettes, turn on **Keep Full Background (Poster)** in the Studio so background removal does not cut into the contours.
+- **Keep Full Background (Poster)** is on by default so dark silhouettes and interior facial details stay intact against the print ground. Uncheck it if you have an isolated graphic on a plain solid background and want it to float directly on the black mirror glass.
 - Once you have added your own pieces, delete the `artworks/demo_*` folders or hide them in `config.js` with `exclude: ["demo_great_wave", "demo_mona_lisa", "demo_the_scream"]`.
 
 ### Artwork folder structure

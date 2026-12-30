@@ -499,8 +499,8 @@
 
       // Pass 1 uses wider spacing for a light base coat; pass 2 fills in
       const bandStep = isSpot
-        ? Math.max(10, brushDiam * (pass === 0 ? 0.36 : 0.28))
-        : Math.max(16, brushDiam * (pass === 0 ? 0.46 : 0.35));
+        ? Math.max(12, brushDiam * (pass === 0 ? 0.40 : 0.30))
+        : Math.max(18, brushDiam * (pass === 0 ? 0.50 : 0.38));
 
       const numBands = Math.max(1, Math.ceil((vMax - vMin) / bandStep));
       const actualStep = (vMax - vMin) / numBands;
@@ -517,7 +517,9 @@
         let inSpan = false;
         let spanStart = 0;
         let lastHit = 0;
-        const mergeGap = isSpot ? 30 : 54;
+        const mergeGap = isSpot
+          ? 28
+          : (layerMeta.cap === "skinny" ? 32 : (layerMeta.cap === "fat" ? 68 : 50));
 
         for (let u = uMin; u <= uMax; u += sampleStep) {
           let hit = false;
@@ -567,10 +569,10 @@
           strokes.push({
             pts,
             passIndex: pass,
-            speedMult: pass === 0 ? 1.42 : 1.0,
+            speedMult: pass === 0 ? 1.32 : 1.0,
             // Pass 1 deposits ~44% coverage; pass 2 builds to full opacity
             opacity: pass === 0 ? 0.44 : 0.90,
-            scale: pass === 0 ? 1.08 : 1.02,
+            scale: pass === 0 ? 1.06 : 1.0,
           });
         }
       }
@@ -1051,7 +1053,7 @@
         }
       }
 
-      // 4. Spawn airborne mist puffs at the active spray tip
+      // 4. Spawn airborne mist puffs at the leading nozzle tip
       const tip = prepared[prepared.length - 1];
       if (this.config.mistPlume) {
         const rgb = hexToRgb(meta.color);
@@ -1060,18 +1062,17 @@
         const mg = luma < 0.28 ? Math.min(255, rgb.g + 90) : rgb.g;
         const mb = luma < 0.28 ? Math.min(255, rgb.b + 104) : rgb.b;
 
-        for (let p = 0; p < 3; p++) {
-          const src = p === 0 ? tip : prepared[Math.floor(this.rng() * prepared.length)];
+        for (let p = 0; p < 2; p++) {
           this.airbornePuffs.push({
-            x: src.x + (this.rng() - 0.5) * 14,
-            y: src.y + (this.rng() - 0.5) * 14,
-            vx: src.dx * 20 + (this.rng() - 0.5) * 30,
-            vy: src.dy * 20 - 12 + (this.rng() - 0.5) * 26,
-            r: (meta.cap === "fat" ? 32 : (meta.cap === "skinny" ? 13 : 21)) * sMult * (0.75 + this.rng() * 0.55),
+            x: tip.x + (this.rng() - 0.5) * 8,
+            y: tip.y + (this.rng() - 0.5) * 8,
+            vx: tip.dx * 16 + (this.rng() - 0.5) * 18,
+            vy: tip.dy * 16 - 10 + (this.rng() - 0.5) * 16,
+            r: (meta.cap === "fat" ? 30 : (meta.cap === "skinny" ? 13 : 20)) * sMult * (0.8 + this.rng() * 0.4),
             age: 0,
-            maxAge: 0.14 + this.rng() * 0.11,
+            maxAge: 0.075 + this.rng() * 0.035,
             color: `${mr},${mg},${mb}`,
-            alpha: meta.type === "mist" ? 0.24 : 0.34,
+            alpha: meta.type === "mist" ? 0.22 : 0.30,
           });
         }
       }
@@ -1187,7 +1188,7 @@
         return;
       }
 
-      const dt = Math.min(0.08, Math.max(0.004, (ts - this.lastTickTs) / 1000));
+      const dt = Math.min(0.065, Math.max(0.004, (ts - this.lastTickTs) / 1000));
       this.lastTickTs = ts;
       this.lastFrameTs = ts;
       const instFps = 1000 / Math.max(1, sinceLast);
@@ -1375,7 +1376,11 @@
         const totalLen = L.strokeLengths[L.strokeIdx];
         const baseVel = L.meta.type === "freehand"
           ? 940
-          : (L.meta.type === "spot" ? 680 : (L.meta.type === "mist" ? 1180 : 1580));
+          : (L.meta.type === "spot"
+            ? 700
+            : (L.meta.type === "mist"
+              ? 1220
+              : (L.meta.cap === "fat" ? 1850 : (L.meta.cap === "skinny" ? 1220 : 1520))));
         const uNorm = clamp(L.strokeDist / totalLen, 0, 1);
         const wristProfile = 0.62 + 0.68 * Math.sin(uNorm * Math.PI);
         const stepDist = baseVel * (st.speedMult || 1.0) * (L.meta.speed || 1.0) * speed * wristProfile * dt;
@@ -1398,15 +1403,21 @@
 
         if (L.strokeDist >= totalLen) {
           const prevPass = st.passIndex;
+          const prevEnd = st.pts[st.pts.length - 1];
           L.strokeIdx += 1;
           L.strokeDist = 0;
           if (L.strokeIdx < L.strokes.length) {
-            const nextPass = L.strokes[L.strokeIdx].passIndex;
+            const nextStroke = L.strokes[L.strokeIdx];
+            const nextPass = nextStroke.passIndex;
+            const nextStart = nextStroke.pts[0];
+            const jumpDist = Math.hypot(nextStart.x - prevEnd.x, nextStart.y - prevEnd.y);
             if (nextPass !== prevPass) {
-              L.strokeGapTimer = 0.14;
+              L.strokeGapTimer = 0.13;
               this._emitStatus(`PASS 2 · COVERAGE · ${L.meta.name}`);
+            } else if (jumpDist > 140) {
+              L.strokeGapTimer = 0.08;
             } else {
-              L.strokeGapTimer = L.meta.type === "freehand" ? 0.035 : 0.025;
+              L.strokeGapTimer = L.meta.type === "freehand" ? 0.04 : 0.045;
             }
           } else if (L.meta.type === "drip_block") {
             this._emitStatus(`PAINT RUNNING · ${L.meta.name}`);
