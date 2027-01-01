@@ -5,7 +5,8 @@ A [MagicMirror²](https://magicmirror.builders/) module that animates multi-laye
 Everything runs locally with no external APIs, no API keys, and no runtime npm dependencies.
 
 <p align="center">
-  <img src="docs/preview.gif" alt="MMM-StreetArt running on MagicMirror² with stock modules, spraying Girl with a Pearl Earring, Tournée du Chat Noir, The Great Wave, and The Starry Night" width="360" />
+  <img src="docs/preview.gif" alt="MMM-StreetArt running on MagicMirror² with stock modules, spraying Girl with a Pearl Earring, Tournée du Chat Noir, The Great Wave, and The Starry Night" width="360" /><br />
+  <em>Shown at <code>spraySpeed: 2.0</code> with a shorter hold; defaults are <code>spraySpeed: 1.0</code> and <code>holdSeconds: 15</code>.</em>
 </p>
 
 Each piece is broken into separate color layers. For each stencil layer, the module places a cut-out template with corner tape and registration marks, sprays two passes with aerosol grain and overspray, peels the stencil diagonally off the glass, and moves on to the next color. Once a piece finishes, the animation loop shuts off completely during the hold period so idle CPU drops to zero.
