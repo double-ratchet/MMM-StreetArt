@@ -19,11 +19,11 @@
   "keywords": [
     "magicmirror",
     "street art",
-    "street-art",
     "art",
     "stencil",
     "animation",
-    "canvas"
+    "canvas",
+    "media"
   ],
   "license": "MIT",
   "engines": {
