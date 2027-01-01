@@ -5,7 +5,7 @@ A [MagicMirror²](https://magicmirror.builders/) module that animates multi-laye
 Everything runs locally with no external APIs, no API keys, and no runtime npm dependencies.
 
 <p align="center">
-  <img src="docs/preview.gif" alt="MMM-StreetArt running on MagicMirror² with stock modules, spraying The Great Wave, Mona Lisa, and The Scream" width="360" />
+  <img src="docs/preview.gif" alt="MMM-StreetArt running on MagicMirror² with stock modules, spraying Girl with a Pearl Earring, Tournée du Chat Noir, The Great Wave, and The Starry Night" width="360" />
 </p>
 
 Each piece is broken into separate color layers. For each stencil layer, the module places a cut-out template with corner tape and registration marks, sprays two passes with aerosol grain and overspray, peels the stencil diagonally off the glass, and moves on to the next color. Once a piece finishes, the animation loop shuts off completely during the hold period so idle CPU drops to zero.
@@ -85,7 +85,7 @@ Minimal working example:
 The module ships with ten public-domain demo stencils created in the Studio (`demo_great_wave`, `demo_mona_lisa`, `demo_the_scream`, `demo_pearl_earring`, `demo_starry_night`, `demo_chat_noir`, `demo_mondrian`, `demo_the_kiss`, `demo_creation_adam`, and `demo_sunflowers`) and a browser-based Stencil Studio for adding your own artwork.
 
 <p align="center">
-  <img src="docs/studio.gif" alt="MMM-StreetArt Stencil Studio importing The Great Wave, separating it into five stencil layers, and previewing the live spray animation" width="820" />
+  <img src="docs/studio.gif" alt="MMM-StreetArt Stencil Studio importing Girl with a Pearl Earring, switching to the Painting preset, comparing against the original, and previewing the live spray animation" width="820" />
 </p>
 
 1. Start the local studio server from the module folder (opens in your browser, no extra packages needed):
@@ -94,22 +94,26 @@ The module ships with ten public-domain demo stencils created in the Studio (`de
    node --run studio
    ```
    On Node versions older than 22, run `node tools/studio_server.js` instead.
-2. Drag and drop any `.jpg`, `.png`, or `.webp` image, or drop a set of pre-separated transparent layer `.png` files.
-3. Adjust the layer count (`2`–`9`), **Tonal Detail (Shading)** (`0%` flat posterized to `100%` shaded within each stencil cutout), **Clean Speckles**, nozzle cap (`Fat Cap`, `Med Cap`, or `Skinny`, auto-selected per layer based on coverage and detail), or uncheck **Keep Full Background (Poster)** to knock out plain solid margins (with **Click to Knock Out** for leftover regions and **Pin Accent Color** to lock small detail colors). You can reorder, merge, recolor, or delete layers on the right, and set each layer's spray style:
+2. Drop any `.jpg`, `.png`, or `.webp` image anywhere on the window, paste from your clipboard (`Ctrl+V`), drop a set of pre-separated transparent layer `.png` files, or open an existing pack from `artworks/`.
+3. Pick a starting preset (**Poster**, **Painting**, or **Cutout**) or tune the separation controls on the left:
+   - Switch **Background** between **Full Poster** and **Cutout on Black** (reveals **Background Tolerance**, **Dark-Mirror Silhouette Lift**, **Anti-Halo Edge Trim**, and **Click to Knock Out**).
+   - Adjust **Stencil Layers** (`2`–`9`), **Tonal Detail (Shading)** (`0%` flat posterized to `100%` shaded inside each stencil cutout), and **Clean Speckles**.
+   - Use **Pin Accent Color** to lock small detail colors into dedicated layers, **Crop Image** to trim margins on the **Source & Crop** tab, and **Split Compare** (or hold `Space`) to compare against the original.
+4. On the right, inspect or edit individual layers: solo a layer (`◎`), reorder, merge, recolor, delete (with **Undo** / `Ctrl+Z`), change nozzle cap (`Fat`, `Med`, or `Skinny`, auto-selected from coverage and detail), add gravity drips, adjust sweep angle, or set the spray style:
    - `Stencil Plate`: full cut-out template with two spray passes and a diagonal peel.
    - `Spot Accent`: compact stencil card for small color accents.
    - `Freehand Tag`: sprays directly along stroke paths without a stencil sheet.
    - `Drip Block`: sprays across the top edge and lets paint run downward.
    - `Fat-Cap Mist`: loose background halo with no stencil sheet.
-4. Click **▶ Preview Spray Animation** to watch it spray and peel live.
-5. Click **＋ Save Directly to MagicMirror** to write the piece into `artworks/<id>/`, then restart MagicMirror².
+5. Open **▶ Live Spray** (or click **▶ Preview Spray Animation**) to watch it spray and peel live, with controls for replay, pause, layer stepping, stencil mode, speed, and caption preview.
+6. Check the estimated pack size and click **＋ Save Directly to MagicMirror** to write the piece into `artworks/<id>/`, then restart MagicMirror².
 
 If your mirror runs on a headless Raspberry Pi, you can clone the repo on your laptop to run the Studio, click **Download Artwork Pack (.zip)**, and unzip the folder into `~/MagicMirror/modules/MMM-StreetArt/artworks/` on the Pi.
 
 ### Tips for best results
 
-- High-contrast posters, logos, vector graphics, and screenprints separate cleanly at `0%` **Tonal Detail**. For portraits or detailed oil paintings, raise **Tonal Detail (Shading)** (around `65%`–`75%`) to retain fine facial and brushwork detail inside each cut stencil layer.
-- **Keep Full Background (Poster)** is on by default so dark silhouettes and interior facial details stay intact against the print ground. Uncheck it if you have an isolated graphic on a plain solid background and want it to float directly on the black mirror glass.
+- High-contrast posters, logos, vector graphics, and screenprints work best with the **Poster** preset (`0%` **Tonal Detail**). For portraits or oil paintings, use **Painting** (`65%`–`75%` **Tonal Detail**) to keep facial and brushwork detail inside each cut stencil layer.
+- **Full Poster** mode is selected by default so dark silhouettes and interior details stay intact against the print ground. Switch to **Cutout on Black** if you have an isolated graphic on a plain solid background and want it to float directly on the black mirror glass.
 - Once you have added your own pieces, delete the `artworks/demo_*` folders or hide specific demos in `config.js` with `exclude: ["demo_great_wave", "demo_mona_lisa", ...]` (or use `include` to show only your own IDs).
 
 ### Artwork folder structure
