@@ -80,6 +80,14 @@
   .lcard-acts button:hover { color: #fff; border-color: #475569; }
   .lcard-bot { display: grid; grid-template-columns: 1fr 78px 46px 46px; gap: 5px; align-items: center; font-size: 11px; }
   .lcard-bot select, .lcard-bot input { padding: 3px 5px; font-size: 11px; }
+  .pins { display: flex; flex-wrap: wrap; gap: 5px; }
+  .pin-chip {
+    display: inline-flex; align-items: center; gap: 5px; background: #0d1118;
+    border: 1px solid var(--border); border-radius: 5px; padding: 2px 6px;
+    font-size: 11px; font-family: monospace; color: var(--text); cursor: pointer;
+  }
+  .pin-chip:hover { border-color: var(--danger); }
+  .pin-dot { width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.25); }
   .divider { height: 1px; background: var(--border); }
 </style>
 </head>
@@ -113,6 +121,7 @@
     <label class="toggle"><span>Keep Full Background (Poster)</span><input type="checkbox" id="chkKeepBg" checked></label>
     <label class="toggle"><span>Dark-Mirror Silhouette Lift</span><input type="checkbox" id="chkDarkLift" checked></label>
     <label class="toggle"><span>Anti-Halo Edge Trim</span><input type="checkbox" id="chkAntiHalo" checked></label>
+    <label class="toggle"><span>Clean Speckles</span><input type="checkbox" id="chkDespeckle"></label>
 
     <div class="field">
       <label><span>Background Tolerance</span><span class="val" id="valBgTol">30</span></label>
@@ -120,13 +129,22 @@
     </div>
     <div class="field">
       <label><span>Stencil Layers</span><span class="val" id="valK">4</span></label>
-      <input type="range" id="rngK" min="2" max="7" step="1" value="4">
+      <input type="range" id="rngK" min="2" max="9" step="1" value="4">
+    </div>
+    <div class="field">
+      <label><span>Tonal Detail (Shading)</span><span class="val" id="valTone">0%</span></label>
+      <input type="range" id="rngTone" min="0" max="100" step="5" value="0">
     </div>
 
     <div class="grid2">
       <button class="btn" id="btnEyedrop">⊕ Click to Knock Out</button>
       <button class="btn" id="btnResetBg">Reset Knockouts</button>
     </div>
+    <div class="grid2">
+      <button class="btn" id="btnPinColor">⊕ Pin Accent Color</button>
+      <button class="btn" id="btnClearPins">Clear Pins</button>
+    </div>
+    <div class="pins" id="pinnedList"></div>
     <button class="btn primary" id="btnSeparate" disabled>Re-Separate Layers</button>
   </aside>
 
@@ -245,9 +263,10 @@
   let sourceCanvas = null;
   let W = 0, H = 0;
   let manualKnockouts = []; // [{x, y}]
-  let eyedropActive = false;
+  let pinnedColors = [];    // ["#RRGGBB"]
+  let eyedropMode = "none"; // "none" | "knockout" | "pin"
   let currentTab = "composite";
-  let layers = []; // [{ name, color, type, cap, passes, angle, maxDrips, canvas }]
+  let layers = []; // [{ name, color, type, cap, passes, angle, maxDrips, shaded, canvas }]
   let sprayEngine = null;
 
   const editCanvas = document.getElementById("editCanvas");
@@ -255,6 +274,24 @@
   const stageHint = document.getElementById("stageHint");
   const layersList = document.getElementById("layersList");
   const layerCountEl = document.getElementById("layerCount");
+  const pinnedListEl = document.getElementById("pinnedList");
+
+  function renderPinnedUI() {
+    pinnedListEl.innerHTML = "";
+    pinnedColors.forEach((hx, idx) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "pin-chip";
+      chip.title = "Click to unpin " + hx;
+      chip.innerHTML = `<span class="pin-dot" style="background:${hx}"></span>${hx} ×`;
+      chip.onclick = () => {
+        pinnedColors.splice(idx, 1);
+        renderPinnedUI();
+        if (sourceCanvas) separateSourceImage();
+      };
+      pinnedListEl.appendChild(chip);
+    });
+  }
 
   function setTab(tab) {
     currentTab = tab;
@@ -285,14 +322,18 @@
     ctx.fillRect(0, 0, W, H);
     if (currentTab === "original" && sourceCanvas) {
       ctx.drawImage(sourceCanvas, 0, 0);
-      stageHint.textContent = eyedropActive
+      stageHint.textContent = eyedropMode === "knockout"
         ? "Click any background region to knock it out"
-        : `Source image (${W}×${H})`;
+        : (eyedropMode === "pin"
+          ? "Click any detail color on the source image to pin it as a stencil layer"
+          : `Source image (${W}×${H})`);
     } else {
       for (const L of layers) ctx.drawImage(L.canvas, 0, 0);
-      stageHint.textContent = eyedropActive
+      stageHint.textContent = eyedropMode === "knockout"
         ? "Click any area to knock out its contiguous color region"
-        : `Mirror preview (${layers.length} layers · ${W}×${H})`;
+        : (eyedropMode === "pin"
+          ? "Click any area (sampled from source image) to pin its color as a layer"
+          : `Mirror preview (${layers.length} layers · ${W}×${H})`);
     }
   }
 
@@ -392,7 +433,7 @@
     return fg;
   }
 
-  // --- Chroma-aware CIELAB K-means++ stencil separation ---
+  // --- Sublinear histogram CIELAB K-means stencil separation ---
   function separateSourceImage() {
     if (!sourceCanvas) return;
     const ctx = sourceCanvas.getContext("2d");
@@ -400,65 +441,102 @@
     const d = imgData.data;
     const fg = computeForegroundMask(imgData, W, H);
     const k = parseInt(document.getElementById("rngK").value, 10);
+    const tone = Math.max(0, Math.min(1, parseFloat(document.getElementById("rngTone").value) / 100));
+    const despeckle = document.getElementById("chkDespeckle").checked;
     const darkLift = document.getElementById("chkDarkLift").checked && !document.getElementById("chkKeepBg").checked;
 
-    // Collect foreground pixel indices & chroma-weighted sample
-    const fgIdx = [];
-    for (let i = 0; i < W * H; i++) if (fg[i]) fgIdx.push(i);
-    if (!fgIdx.length) { layers = []; renderLayersUI(); renderEditStage(); return; }
+    // 1. Bucket all foreground pixels into a 5-bit RGB histogram (32x32x32 = 32768 bins)
+    //    so huge flat regions don't drown out small distinct colors (accents, lips, highlights).
+    const totalPx = W * H;
+    const binCount = new Int32Array(32768);
+    const binSr = new Float64Array(32768);
+    const binSg = new Float64Array(32768);
+    const binSb = new Float64Array(32768);
+    let totalFg = 0;
 
-    const sampleN = Math.min(fgIdx.length, 9000);
-    const stride = Math.max(1, Math.floor(fgIdx.length / sampleN));
-    const sampFeat = [];
-    const sampWeight = [];
-    for (let s = 0; s < fgIdx.length; s += stride) {
-      const i = fgIdx[s];
-      const [L, a, b] = rgbToLab(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
-      const chroma = Math.hypot(a, b);
-      sampFeat.push([L, a * 1.35, b * 1.35]);
-      sampWeight.push(1 + 4 * Math.min(2, chroma / 40));
+    for (let i = 0; i < totalPx; i++) {
+      if (!fg[i]) continue;
+      totalFg++;
+      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+      const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+      binCount[key]++;
+      binSr[key] += r;
+      binSg[key] += g;
+      binSb[key] += b;
+    }
+    if (!totalFg) { layers = []; renderLayersUI(); renderEditStage(); return; }
+
+    const binFeat = [];
+    const binWeight = [];
+    for (let key = 0; key < 32768; key++) {
+      const cnt = binCount[key];
+      if (!cnt) continue;
+      const [L, a, lb] = rgbToLab(binSr[key] / cnt, binSg[key] / cnt, binSb[key] / cnt);
+      const chroma = Math.hypot(a, lb);
+      const darkBoost = L < 26 ? 2.2 : 1.0;
+      const hiBoost = (L > 82 || (L > 72 && chroma < 26)) ? 1.85 : 1.0;
+      const w = Math.pow(cnt, 0.40) * (1 + 1.8 * Math.min(1.8, chroma / 45)) * darkBoost * hiBoost;
+      binFeat.push([L, a * 1.25, lb * 1.25]);
+      binWeight.push(w);
     }
 
-    // Deterministic seeded PRNG
-    let seed = 424242;
-    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const nBins = binFeat.length;
+    const kEff = Math.min(k, Math.max(1, nBins));
 
-    // K-means++ init with chroma weighting
+    // 2. Deterministic weighted furthest-point initialization, honoring user-pinned colors first
     const centers = [];
-    centers.push(sampFeat[Math.floor(rand() * sampFeat.length)].slice());
-    const minD2 = new Float32Array(sampFeat.length).fill(Infinity);
-    for (let c = 1; c < k; c++) {
-      let sum = 0;
-      const prev = centers[c - 1];
-      for (let i = 0; i < sampFeat.length; i++) {
-        const f = sampFeat[i];
-        const d2 = (f[0] - prev[0]) ** 2 + (f[1] - prev[1]) ** 2 + (f[2] - prev[2]) ** 2;
-        if (d2 < minD2[i]) minD2[i] = d2;
-        sum += minD2[i] * sampWeight[i];
+    const nPinned = Math.min(kEff, pinnedColors.length);
+    for (let p = 0; p < nPinned; p++) {
+      const [pr, pg, pb] = hexToRgb(pinnedColors[p]);
+      const [pL, pa, plb] = rgbToLab(pr, pg, pb);
+      centers.push([pL, pa * 1.25, plb * 1.25]);
+    }
+    if (centers.length === 0) {
+      let bestBin = 0, bestW = -1;
+      for (let b = 0; b < nBins; b++) {
+        if (binWeight[b] > bestW) { bestW = binWeight[b]; bestBin = b; }
       }
-      let r = rand() * sum, pick = 0;
-      for (let i = 0; i < sampFeat.length; i++) {
-        r -= minD2[i] * sampWeight[i];
-        if (r <= 0) { pick = i; break; }
-      }
-      centers.push(sampFeat[pick].slice());
+      centers.push(binFeat[bestBin].slice());
     }
 
-    // 14 Lloyd iterations
-    for (let it = 0; it < 14; it++) {
-      const sums = Array.from({ length: k }, () => [0, 0, 0, 0]);
-      for (let i = 0; i < sampFeat.length; i++) {
-        const f = sampFeat[i];
+    const minD2 = new Float32Array(nBins).fill(Infinity);
+    for (const cc of centers) {
+      for (let b = 0; b < nBins; b++) {
+        const f = binFeat[b];
+        const d2 = (f[0] - cc[0]) ** 2 + (f[1] - cc[1]) ** 2 + (f[2] - cc[2]) ** 2;
+        if (d2 < minD2[b]) minD2[b] = d2;
+      }
+    }
+    while (centers.length < kEff) {
+      let pick = 0, bestScore = -1;
+      for (let b = 0; b < nBins; b++) {
+        const sc = minD2[b] * binWeight[b];
+        if (sc > bestScore) { bestScore = sc; pick = b; }
+      }
+      const nc = binFeat[pick].slice();
+      centers.push(nc);
+      for (let b = 0; b < nBins; b++) {
+        const f = binFeat[b];
+        const d2 = (f[0] - nc[0]) ** 2 + (f[1] - nc[1]) ** 2 + (f[2] - nc[2]) ** 2;
+        if (d2 < minD2[b]) minD2[b] = d2;
+      }
+    }
+
+    // 3. 18 weighted Lloyd iterations on histogram bins (keeping pinned centers fixed)
+    for (let it = 0; it < 18; it++) {
+      const sums = Array.from({ length: kEff }, () => [0, 0, 0, 0]);
+      for (let b = 0; b < nBins; b++) {
+        const f = binFeat[b];
         let best = 0, bestD = Infinity;
-        for (let c = 0; c < k; c++) {
+        for (let c = 0; c < kEff; c++) {
           const cc = centers[c];
           const d2 = (f[0] - cc[0]) ** 2 + (f[1] - cc[1]) ** 2 + (f[2] - cc[2]) ** 2;
           if (d2 < bestD) { bestD = d2; best = c; }
         }
-        const w = sampWeight[i];
+        const w = binWeight[b];
         sums[best][0] += f[0] * w; sums[best][1] += f[1] * w; sums[best][2] += f[2] * w; sums[best][3] += w;
       }
-      for (let c = 0; c < k; c++) {
+      for (let c = nPinned; c < kEff; c++) {
         if (sums[c][3] > 0) {
           centers[c][0] = sums[c][0] / sums[c][3];
           centers[c][1] = sums[c][1] / sums[c][3];
@@ -467,33 +545,73 @@
       }
     }
 
-    // Assign every foreground pixel
-    const buckets = Array.from({ length: k }, () => ({ pixels: [], sr: 0, sg: 0, sb: 0 }));
-    for (let p = 0; p < fgIdx.length; p++) {
-      const i = fgIdx[p];
-      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
-      const [L, a, lb] = rgbToLab(r, g, b);
-      const a1 = a * 1.35, b1 = lb * 1.35;
+    // 4. Assign every foreground pixel by full-resolution CIELAB distance
+    let labelMap = new Int8Array(totalPx).fill(-1);
+    for (let i = 0; i < totalPx; i++) {
+      if (!fg[i]) continue;
+      const [L, a, lb] = rgbToLab(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+      const a1 = a * 1.25, b1 = lb * 1.25;
       let best = 0, bestD = Infinity;
-      for (let c = 0; c < k; c++) {
+      for (let c = 0; c < kEff; c++) {
         const cc = centers[c];
         const d2 = (L - cc[0]) ** 2 + (a1 - cc[1]) ** 2 + (b1 - cc[2]) ** 2;
         if (d2 < bestD) { bestD = d2; best = c; }
       }
-      buckets[best].pixels.push(i);
-      buckets[best].sr += r; buckets[best].sg += g; buckets[best].sb += b;
+      labelMap[i] = best;
     }
 
-    const totalFg = fgIdx.length;
+    // 5. Optional 3x3 center-weighted majority-vote despeckle to remove canvas/craquelure noise
+    if (despeckle && kEff > 1) {
+      const cleaned = new Int8Array(labelMap);
+      const votes = new Int16Array(kEff);
+      for (let y = 1; y < H - 1; y++) {
+        const row = y * W;
+        for (let x = 1; x < W - 1; x++) {
+          const i = row + x;
+          const cur = labelMap[i];
+          if (cur < 0) continue;
+          votes.fill(0);
+          votes[cur] += 2;
+          const n0 = labelMap[i - W - 1]; if (n0 >= 0) votes[n0]++;
+          const n1 = labelMap[i - W];     if (n1 >= 0) votes[n1]++;
+          const n2 = labelMap[i - W + 1]; if (n2 >= 0) votes[n2]++;
+          const n3 = labelMap[i - 1];     if (n3 >= 0) votes[n3]++;
+          const n4 = labelMap[i + 1];     if (n4 >= 0) votes[n4]++;
+          const n5 = labelMap[i + W - 1]; if (n5 >= 0) votes[n5]++;
+          const n6 = labelMap[i + W];     if (n6 >= 0) votes[n6]++;
+          const n7 = labelMap[i + W + 1]; if (n7 >= 0) votes[n7]++;
+          let bestC = cur, bestV = votes[cur];
+          for (let c = 0; c < kEff; c++) {
+            if (votes[c] > bestV) { bestV = votes[c]; bestC = c; }
+          }
+          cleaned[i] = bestC;
+        }
+      }
+      labelMap = cleaned;
+    }
+
+    // 6. Collect buckets & render each stencil layer (flat or tonal-shaded inside solid cutout)
+    const buckets = Array.from({ length: kEff }, (_, idx) => ({ pixels: [], sr: 0, sg: 0, sb: 0, pinned: idx < nPinned }));
+    for (let i = 0; i < totalPx; i++) {
+      const c = labelMap[i];
+      if (c < 0) continue;
+      const bk = buckets[c];
+      bk.pixels.push(i);
+      bk.sr += d[i * 4]; bk.sg += d[i * 4 + 1]; bk.sb += d[i * 4 + 2];
+    }
+
     const built = [];
+    const keepFlat = 1 - tone;
     for (const bk of buckets) {
-      if (bk.pixels.length < 80) continue;
+      const minPx = bk.pinned ? 20 : 80;
+      if (bk.pixels.length < minPx) continue;
       let r = bk.sr / bk.pixels.length;
       let g = bk.sg / bk.pixels.length;
       let b = bk.sb / bk.pixels.length;
       const [L, a, lb] = rgbToLab(r, g, b);
       const chroma = Math.hypot(a, lb);
-      if (darkLift && L < 18 && chroma < 14) { r = 32; g = 44; b = 64; }
+      const lifted = darkLift && L < 18 && chroma < 14;
+      if (lifted) { r = 32; g = 44; b = 64; }
       const hex = rgbToHex(r, g, b);
 
       const lc = document.createElement("canvas");
@@ -503,11 +621,23 @@
       const od = outImg.data;
       const ri = Math.round(r), gi = Math.round(g), bi = Math.round(b);
       let x0 = W, y0 = H, x1 = 0, y1 = 0;
-      for (const idx of bk.pixels) {
-        od[idx * 4] = ri; od[idx * 4 + 1] = gi; od[idx * 4 + 2] = bi; od[idx * 4 + 3] = 255;
-        const x = idx % W, y = (idx - x) / W;
-        if (x < x0) x0 = x; if (x > x1) x1 = x;
-        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (tone > 0 && !lifted) {
+        for (const idx of bk.pixels) {
+          od[idx * 4]     = Math.round(r * keepFlat + d[idx * 4]     * tone);
+          od[idx * 4 + 1] = Math.round(g * keepFlat + d[idx * 4 + 1] * tone);
+          od[idx * 4 + 2] = Math.round(b * keepFlat + d[idx * 4 + 2] * tone);
+          od[idx * 4 + 3] = 255;
+          const x = idx % W, y = (idx - x) / W;
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      } else {
+        for (const idx of bk.pixels) {
+          od[idx * 4] = ri; od[idx * 4 + 1] = gi; od[idx * 4 + 2] = bi; od[idx * 4 + 3] = 255;
+          const x = idx % W, y = (idx - x) / W;
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
       }
       lctx.putImageData(outImg, 0, 0);
 
@@ -521,6 +651,7 @@
         passes: 2,
         angle: -12,
         maxDrips: 0,
+        shaded: tone > 0 && !lifted,
         canvas: lc,
         _sortAccent: (chroma > 32 && bk.pixels.length < totalFg * 0.28) ? 1 : 0,
         _count: bk.pixels.length,
@@ -592,6 +723,7 @@
     }
     ctx.putImageData(img, 0, 0);
     L.color = newHex.toUpperCase();
+    L.shaded = false;
   }
 
   function renderLayersUI() {
@@ -664,6 +796,7 @@
             tctx.drawImage(merged.canvas, 0, 0);
             dst.clearRect(0, 0, W, H);
             dst.drawImage(tmp, 0, 0);
+            merged.shaded = !!(merged.shaded || L.shaded);
             if (merged.type !== "mist" && merged.type !== "freehand") {
               merged.cap = pickAutoCap(dst.getImageData(0, 0, W, H), W, H, merged.type === "spot");
             }
@@ -787,11 +920,12 @@
       crop.width = cw; crop.height = ch;
       crop.getContext("2d").drawImage(L.canvas, x0, y0, cw, ch, 0, 0, cw, ch);
 
-      const dataUri = crop.toDataURL("image/webp", L.type === "mist" ? 0.88 : 1.0);
+      const webpQ = L.type === "mist" ? 0.88 : (L.shaded ? 0.90 : 1.0);
+      const dataUri = crop.toDataURL("image/webp", webpQ);
       const isPngFallback = dataUri.startsWith("data:image/png");
       const mimeType = isPngFallback ? "image/png" : "image/webp";
       const ext = isPngFallback ? "png" : "webp";
-      const blob = await new Promise((res) => crop.toBlob(res, mimeType, L.type === "mist" ? 0.88 : 1.0));
+      const blob = await new Promise((res) => crop.toBlob(res, mimeType, webpQ));
       const arrBuf = new Uint8Array(await blob.arrayBuffer());
       const fname = `layer_${manifestLayers.length}.${ext}`;
 
@@ -872,6 +1006,8 @@
     W = Math.max(64, Math.round(im0.naturalWidth * sc));
     H = Math.max(64, Math.round(im0.naturalHeight * sc));
     manualKnockouts = [];
+    pinnedColors = [];
+    renderPinnedUI();
 
     if (loaded.length === 1) {
       sourceCanvas = document.createElement("canvas");
@@ -921,28 +1057,47 @@
 
   document.getElementById("rngBgTol").oninput = (e) => { document.getElementById("valBgTol").textContent = e.target.value; };
   document.getElementById("rngK").oninput = (e) => { document.getElementById("valK").textContent = e.target.value; };
+  document.getElementById("rngTone").oninput = (e) => { document.getElementById("valTone").textContent = e.target.value + "%"; };
   document.getElementById("btnSeparate").onclick = () => separateSourceImage();
-  ["chkKeepBg", "chkDarkLift", "chkAntiHalo", "rngBgTol", "rngK"].forEach((id) => {
+  ["chkKeepBg", "chkDarkLift", "chkAntiHalo", "chkDespeckle", "rngBgTol", "rngK", "rngTone"].forEach((id) => {
     document.getElementById(id).onchange = () => { if (sourceCanvas) separateSourceImage(); };
   });
 
   const btnEye = document.getElementById("btnEyedrop");
-  btnEye.onclick = () => {
-    eyedropActive = !eyedropActive;
-    btnEye.classList.toggle("active", eyedropActive);
-    editCanvas.classList.toggle("eyedropper", eyedropActive);
+  const btnPin = document.getElementById("btnPinColor");
+  function setEyedropMode(mode) {
+    eyedropMode = (eyedropMode === mode) ? "none" : mode;
+    btnEye.classList.toggle("active", eyedropMode === "knockout");
+    btnPin.classList.toggle("active", eyedropMode === "pin");
+    editCanvas.classList.toggle("eyedropper", eyedropMode !== "none");
     renderEditStage();
-  };
+  }
+  btnEye.onclick = () => setEyedropMode("knockout");
+  btnPin.onclick = () => setEyedropMode("pin");
   document.getElementById("btnResetBg").onclick = () => {
     manualKnockouts = [];
     if (sourceCanvas) separateSourceImage();
   };
+  document.getElementById("btnClearPins").onclick = () => {
+    pinnedColors = [];
+    renderPinnedUI();
+    if (sourceCanvas) separateSourceImage();
+  };
   editCanvas.onclick = (e) => {
-    if (!eyedropActive || !sourceCanvas) return;
+    if (eyedropMode === "none" || !sourceCanvas) return;
     const rect = editCanvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) * (W / rect.width);
-    const y = (e.clientY - rect.top) * (H / rect.height);
-    manualKnockouts.push({ x, y });
+    const x = Math.max(0, Math.min(W - 1, Math.round((e.clientX - rect.left) * (W / rect.width))));
+    const y = Math.max(0, Math.min(H - 1, Math.round((e.clientY - rect.top) * (H / rect.height))));
+    if (eyedropMode === "knockout") {
+      manualKnockouts.push({ x, y });
+    } else if (eyedropMode === "pin") {
+      const px = sourceCanvas.getContext("2d").getImageData(x, y, 1, 1).data;
+      const hx = rgbToHex(px[0], px[1], px[2]);
+      if (!pinnedColors.includes(hx)) {
+        pinnedColors.push(hx);
+        renderPinnedUI();
+      }
+    }
     separateSourceImage();
   };
 

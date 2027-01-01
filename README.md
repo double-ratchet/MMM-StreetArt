@@ -95,7 +95,7 @@ The module ships with three public-domain demo stencils created in the Studio (`
    ```
    On Node versions older than 22, run `node tools/studio_server.js` instead.
 2. Drag and drop any `.jpg`, `.png`, or `.webp` image, or drop a set of pre-separated transparent layer `.png` files.
-3. Adjust the layer count, nozzle cap (`Fat Cap`, `Med Cap`, or `Skinny`, auto-selected per layer based on coverage and detail), or uncheck **Keep Full Background (Poster)** to knock out plain solid margins (with **Click to Knock Out** for leftover regions). You can reorder, merge, recolor, or delete layers on the right, and set each layer's spray style:
+3. Adjust the layer count (`2`–`9`), **Tonal Detail (Shading)** (`0%` flat posterized to `100%` shaded within each stencil cutout), **Clean Speckles**, nozzle cap (`Fat Cap`, `Med Cap`, or `Skinny`, auto-selected per layer based on coverage and detail), or uncheck **Keep Full Background (Poster)** to knock out plain solid margins (with **Click to Knock Out** for leftover regions and **Pin Accent Color** to lock small detail colors). You can reorder, merge, recolor, or delete layers on the right, and set each layer's spray style:
    - `Stencil Plate`: full cut-out template with two spray passes and a diagonal peel.
    - `Spot Accent`: compact stencil card for small color accents.
    - `Freehand Tag`: sprays directly along stroke paths without a stencil sheet.
@@ -108,7 +108,7 @@ If your mirror runs on a headless Raspberry Pi, you can clone the repo on your l
 
 ### Tips for best results
 
-- High-contrast posters, logos, vector graphics, and screenprints separate into crisp layers. Busy photographs will look heavily posterized.
+- High-contrast posters, logos, vector graphics, and screenprints separate cleanly at `0%` **Tonal Detail**. For portraits or detailed oil paintings, raise **Tonal Detail (Shading)** (around `65%`–`75%`) to retain fine facial and brushwork detail inside each cut stencil layer.
 - **Keep Full Background (Poster)** is on by default so dark silhouettes and interior facial details stay intact against the print ground. Uncheck it if you have an isolated graphic on a plain solid background and want it to float directly on the black mirror glass.
 - Once you have added your own pieces, delete the `artworks/demo_*` folders or hide them in `config.js` with `exclude: ["demo_great_wave", "demo_mona_lisa", "demo_the_scream"]`.
 
