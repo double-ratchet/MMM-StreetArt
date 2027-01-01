@@ -82,7 +82,7 @@ Minimal working example:
 
 ## Creating custom stencils
 
-The module ships with three public-domain demo stencils created in the Studio (`demo_great_wave`, `demo_mona_lisa`, and `demo_the_scream`) and a browser-based Stencil Studio for adding your own artwork.
+The module ships with ten public-domain demo stencils created in the Studio (`demo_great_wave`, `demo_mona_lisa`, `demo_the_scream`, `demo_pearl_earring`, `demo_starry_night`, `demo_chat_noir`, `demo_mondrian`, `demo_the_kiss`, `demo_creation_adam`, and `demo_sunflowers`) and a browser-based Stencil Studio for adding your own artwork.
 
 <p align="center">
   <img src="docs/studio.gif" alt="MMM-StreetArt Stencil Studio importing The Great Wave, separating it into five stencil layers, and previewing the live spray animation" width="820" />
@@ -110,7 +110,7 @@ If your mirror runs on a headless Raspberry Pi, you can clone the repo on your l
 
 - High-contrast posters, logos, vector graphics, and screenprints separate cleanly at `0%` **Tonal Detail**. For portraits or detailed oil paintings, raise **Tonal Detail (Shading)** (around `65%`–`75%`) to retain fine facial and brushwork detail inside each cut stencil layer.
 - **Keep Full Background (Poster)** is on by default so dark silhouettes and interior facial details stay intact against the print ground. Uncheck it if you have an isolated graphic on a plain solid background and want it to float directly on the black mirror glass.
-- Once you have added your own pieces, delete the `artworks/demo_*` folders or hide them in `config.js` with `exclude: ["demo_great_wave", "demo_mona_lisa", "demo_the_scream"]`.
+- Once you have added your own pieces, delete the `artworks/demo_*` folders or hide specific demos in `config.js` with `exclude: ["demo_great_wave", "demo_mona_lisa", ...]` (or use `include` to show only your own IDs).
 
 ### Artwork folder structure
 
@@ -125,8 +125,8 @@ artworks/
     └── layer_2.webp
 ```
 
-Custom folders added inside `artworks/` are ignored by `.gitignore` so only the three bundled demos are tracked in git.
+Custom folders added inside `artworks/` are ignored by `.gitignore` so only the bundled demos are tracked in git.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The three bundled demo stencils in `artworks/` are derived from Public Domain / CC0 museum scans: *The Great Wave off Kanagawa* by Katsushika Hokusai (The Metropolitan Museum of Art Open Access, CC0), *Mona Lisa* by Leonardo da Vinci (Wikimedia Commons, Public Domain), and *The Scream* by Edvard Munch (Wikimedia Commons, Public Domain).
+MIT. See [LICENSE](LICENSE). The ten bundled demo stencils in `artworks/` are derived from Public Domain / CC0 museum scans: *The Great Wave off Kanagawa* by Katsushika Hokusai (The Metropolitan Museum of Art Open Access, CC0), *Mona Lisa* by Leonardo da Vinci (Wikimedia Commons, Public Domain), *The Scream* by Edvard Munch (Wikimedia Commons, Public Domain), *Girl with a Pearl Earring* by Johannes Vermeer (Mauritshuis / Wikimedia Commons, Public Domain), *The Starry Night* by Vincent van Gogh (Museum of Modern Art / Wikimedia Commons, Public Domain), *Tournée du Chat Noir* by Théophile-Alexandre Steinlen (Museu Nacional d'Art de Catalunya / Wikimedia Commons, Public Domain), *Composition with Red, Blue and Yellow* by Piet Mondrian (Kunsthaus Zürich / Wikimedia Commons, Public Domain), *The Kiss* by Gustav Klimt (Österreichische Galerie Belvedere / Wikimedia Commons, Public Domain), *The Creation of Adam* (detail) by Michelangelo (Sistine Chapel / Wikimedia Commons, Public Domain), and *Sunflowers* by Vincent van Gogh (National Gallery, London / Wikimedia Commons, Public Domain).

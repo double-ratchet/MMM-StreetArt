@@ -1,7 +1,14 @@
-# Ignore all user-added artworks except the 3 bundled public-domain demos
+# Ignore all user-added artworks except the bundled public-domain demos
 artworks/*
+!artworks/demo_chat_noir/
+!artworks/demo_creation_adam/
 !artworks/demo_great_wave/
 !artworks/demo_mona_lisa/
+!artworks/demo_mondrian/
+!artworks/demo_pearl_earring/
+!artworks/demo_starry_night/
+!artworks/demo_sunflowers/
+!artworks/demo_the_kiss/
 !artworks/demo_the_scream/
 artworks_local/
 
