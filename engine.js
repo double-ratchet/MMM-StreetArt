@@ -374,36 +374,35 @@
     return { maskCanvas, hardCutoutCanvas };
   }
 
+  const TARGET_PAINT_SECONDS = 35;
+  const WRIST_TIME_FACTOR = 0.995;
+
+  function getLayerBaseVel(meta) {
+    if (meta.type === "freehand") return 940;
+    if (meta.type === "spot") return 700;
+    if (meta.type === "mist") return 1220;
+    if (meta.cap === "fat") return 1850;
+    if (meta.cap === "skinny") return 1220;
+    return 1520;
+  }
+
+  function getStrokeGap(meta, prevStroke, nextStroke) {
+    if (nextStroke.passIndex !== prevStroke.passIndex) return 0.13;
+    const prevEnd = prevStroke.pts[prevStroke.pts.length - 1];
+    const nextStart = nextStroke.pts[0];
+    const jumpDist = Math.hypot(nextStart.x - prevEnd.x, nextStart.y - prevEnd.y);
+    if (jumpDist > 140) return 0.08;
+    return meta.type === "freehand" ? 0.04 : 0.045;
+  }
+
   /**
    * Plan human wrist-sweep spray strokes by inspecting actual alpha pixels of the layer
    * along rotated sweep bands, lifting off over wide empty gaps.
    */
-  function planLayerStrokes(hardCutoutCanvas, layerMeta, rng, spraySize) {
+  function planLayerStrokes(layerImg, fullW, fullH, layerMeta, rng, spraySize) {
     const sMult = clamp(spraySize || 1.0, 0.4, 2.0);
-    const W = hardCutoutCanvas.width;
-    const H = hardCutoutCanvas.height;
-    const pad = 6;
-    const bx = Math.max(0, layerMeta.x - pad);
-    const by = Math.max(0, layerMeta.y - pad);
-    const bw = Math.min(W - bx, layerMeta.w + pad * 2);
-    const bh = Math.min(H - by, layerMeta.h + pad * 2);
-
-    // Downsample occupancy scan to 1/4 scale to keep getImageData cheap
-    const ds = 4;
-    const sw = Math.max(4, Math.ceil(bw / ds));
-    const sh = Math.max(4, Math.ceil(bh / ds));
-    const mini = makeCanvas(sw, sh);
-    const miniCtx = mini.getContext("2d");
-    miniCtx.drawImage(hardCutoutCanvas, bx, by, bw, bh, 0, 0, sw, sh);
-    const imgData = miniCtx.getImageData(0, 0, sw, sh).data;
-
-    function alphaAt(wx, wy) {
-      const lx = Math.floor((wx - bx) / ds);
-      const ly = Math.floor((wy - by) / ds);
-      if (lx < 0 || ly < 0 || lx >= sw || ly >= sh) return 0;
-      return imgData[(ly * sw + lx) * 4 + 3];
-    }
-
+    const W = fullW;
+    const H = fullH;
     const cx = layerMeta.x + layerMeta.w * 0.5;
     const cy = layerMeta.y + layerMeta.h * 0.5;
 
@@ -465,6 +464,35 @@
         isFreehand: true,
         chainIndex: ci,
       }));
+    }
+
+    // Downsample occupancy scan to 1/4 scale directly from layerImg to keep planning cheap
+    const pad = 6;
+    const bx = Math.max(0, layerMeta.x - pad);
+    const by = Math.max(0, layerMeta.y - pad);
+    const bw = Math.min(W - bx, layerMeta.w + pad * 2);
+    const bh = Math.min(H - by, layerMeta.h + pad * 2);
+    const ds = 4;
+    const sw = Math.max(4, Math.ceil(bw / ds));
+    const sh = Math.max(4, Math.ceil(bh / ds));
+    const mini = makeCanvas(sw, sh);
+    const miniCtx = mini.getContext("2d");
+    const sx = sw / Math.max(1, bw);
+    const sy = sh / Math.max(1, bh);
+    miniCtx.drawImage(
+      layerImg,
+      (layerMeta.x - bx) * sx,
+      (layerMeta.y - by) * sy,
+      layerMeta.w * sx,
+      layerMeta.h * sy
+    );
+    const imgData = miniCtx.getImageData(0, 0, sw, sh).data;
+
+    function alphaAt(wx, wy) {
+      const lx = Math.floor((wx - bx) * sx);
+      const ly = Math.floor((wy - by) * sy);
+      if (lx < 0 || ly < 0 || lx >= sw || ly >= sh) return 0;
+      return imgData[(ly * sw + lx) * 4 + 3];
     }
 
     // Standard and spot stencils: overlapping passes with active-ink gap lifting
@@ -621,6 +649,9 @@
 
       this.piece = null;
       this.loadedImages = [];
+      this.plannedLayers = [];
+      this.paceSpray = 1.0;
+      this.paceChrome = 1.0;
       this.rafId = 0;
       this.holdTimeout = 0;
       this.paused = false;
@@ -654,6 +685,9 @@
         (partial.stencilMode !== undefined && partial.stencilMode !== this.config.stencilMode) ||
         (partial.stencilVisibility !== undefined && partial.stencilVisibility !== this.config.stencilVisibility)
       );
+      const needPaceRecompute = (
+        partial.stencilMode !== undefined && partial.stencilMode !== this.config.stencilMode
+      );
       Object.assign(this.config, partial);
       if (needBrushRebuild) {
         this.brushes.fat = buildBrushTemplates("fat", 10, this.config.grainAmount);
@@ -667,6 +701,9 @@
       if (needCardRebuild && this.activeLayer) {
         this.activeLayer.stencilCardCanvas = null;
         this.activeLayer.peelGeom = null;
+      }
+      if (needPaceRecompute && this.plannedLayers && this.plannedLayers.length) {
+        this._computePiecePace();
       }
     }
 
@@ -722,6 +759,9 @@
 
       this.layerIndex = -1;
       this.activeLayer = null;
+      this.plannedLayers = [];
+      this.paceSpray = 1.0;
+      this.paceChrome = 1.0;
       this.airbornePuffs = [];
       this.wetSpots = [];
       this.activeDrips = [];
@@ -733,6 +773,8 @@
       this.ctx.fillStyle = "#000000";
       this.ctx.fillRect(0, 0, W, H);
 
+      this._planPiece();
+      this._computePiecePace();
       this._advanceLayer();
       this.lastTickTs = performance.now();
       this.lastFrameTs = this.lastTickTs;
@@ -846,6 +888,51 @@
       L.peelGeom = null;
     }
 
+    _planPiece() {
+      this.plannedLayers = [];
+      if (!this.piece || !this.loadedImages.length) return;
+      for (let i = 0; i < this.piece.layers.length; i++) {
+        const meta = this.piece.layers[i];
+        const img = this.loadedImages[i];
+        const strokes = planLayerStrokes(img, this.W, this.H, meta, this.rng, this.config.spraySize);
+        const strokeLengths = strokes.map((st) => this._polylineLen(st.pts));
+        const baseVel = getLayerBaseVel(meta);
+        const layerSpeed = meta.speed || 1.0;
+        let sprayDuration = 0;
+        for (let s = 0; s < strokes.length; s++) {
+          const st = strokes[s];
+          const vel = Math.max(1, baseVel * (st.speedMult || 1.0) * layerSpeed);
+          sprayDuration += (strokeLengths[s] / vel) * WRIST_TIME_FACTOR;
+          if (s + 1 < strokes.length) {
+            sprayDuration += getStrokeGap(meta, st, strokes[s + 1]);
+          }
+        }
+        if (meta.type === "drip_block") {
+          sprayDuration += 1.25;
+        }
+        this.plannedLayers.push({ meta, strokes, strokeLengths, sprayDuration });
+      }
+    }
+
+    _computePiecePace() {
+      if (!this.plannedLayers || !this.plannedLayers.length) {
+        this.paceSpray = 1.0;
+        this.paceChrome = 1.0;
+        return;
+      }
+      let totalSpray = 0;
+      let totalChrome = 0;
+      for (const pl of this.plannedLayers) {
+        const usesStencil = (pl.meta.type === "stencil" || pl.meta.type === "spot") && this.config.stencilMode !== "off";
+        totalSpray += pl.sprayDuration;
+        totalChrome += (usesStencil ? (0.85 + 0.95) : 0) + 0.22;
+      }
+      const overall = (totalSpray + totalChrome) / TARGET_PAINT_SECONDS;
+      this.paceChrome = clamp(overall, 0.85, 1.30);
+      const sprayBudget = Math.max(4, TARGET_PAINT_SECONDS - totalChrome / this.paceChrome);
+      this.paceSpray = totalSpray > 0.1 ? clamp(totalSpray / sprayBudget, 0.85, 2.0) : 1.0;
+    }
+
     _advanceLayer() {
       if (this.activeLayer) this._disposeLayer(this.activeLayer);
       this.layerIndex += 1;
@@ -866,7 +953,9 @@
       const { maskCanvas, hardCutoutCanvas } = buildLayerMasks(
         img, meta, this.W, this.H, this.config.undersprayAmount, this.wallToothTile, this.config.wallTooth, this.seed + this.layerIndex * 313
       );
-      const strokes = planLayerStrokes(hardCutoutCanvas, meta, this.rng, this.config.spraySize);
+      const planned = this.plannedLayers[this.layerIndex];
+      const strokes = planned ? planned.strokes : planLayerStrokes(img, this.W, this.H, meta, this.rng, this.config.spraySize);
+      const strokeLengths = planned ? planned.strokeLengths : strokes.map((st) => this._polylineLen(st.pts));
       const stencilRect = computeStencilRect(meta, this.W, this.H);
 
       const misregX = (this.layerIndex === 0 || meta.type === "mist") ? 0 : (this.rng() - 0.5) * 2.2;
@@ -904,7 +993,7 @@
         peelCorner,
         strokeIdx: 0,
         strokeDist: 0,
-        strokeLengths: strokes.map((st) => this._polylineLen(st.pts)),
+        strokeLengths,
         strokeGapTimer: 0,
         phaseTimer: 0,
         peelDuration: 0.95,
@@ -1217,7 +1306,9 @@
     }
 
     _update(dt) {
-      const speed = clamp(this.config.spraySpeed, 0.3, 3.0);
+      const userSpeed = clamp(this.config.spraySpeed, 0.3, 3.0);
+      const chromeSpeed = userSpeed * (this.paceChrome || 1.0);
+      const spraySpeed = userSpeed * (this.paceSpray || 1.0);
 
       if (this.state === "transition") {
         this.transitionT += dt / this.transitionDuration;
@@ -1316,7 +1407,7 @@
       const L = this.activeLayer;
 
       if (this.state === "aligning" && L) {
-        L.phaseTimer += dt * speed;
+        L.phaseTimer += dt * chromeSpeed;
         if (L.phaseTimer >= L.alignDuration) {
           L.phaseTimer = 0;
           this.state = "spraying";
@@ -1328,7 +1419,7 @@
       if (this.state === "spraying" && L) {
         // Progressive vertical reveal for drip_block layers
         if (L.meta.type === "drip_block" && L.strokeIdx >= L.strokes.length) {
-          L.dripBlockTimer += dt * speed;
+          L.dripBlockTimer += dt * spraySpeed;
           const dur = 1.25;
           const p = clamp(L.dripBlockTimer / dur, 0, 1);
           const cols = L.dripFrontNoise.length;
@@ -1367,67 +1458,74 @@
           return;
         }
 
-        if (L.strokeGapTimer > 0) {
-          L.strokeGapTimer -= dt * speed;
-          return;
-        }
-
-        const st = L.strokes[L.strokeIdx];
-        const totalLen = L.strokeLengths[L.strokeIdx];
-        const baseVel = L.meta.type === "freehand"
-          ? 940
-          : (L.meta.type === "spot"
-            ? 700
-            : (L.meta.type === "mist"
-              ? 1220
-              : (L.meta.cap === "fat" ? 1850 : (L.meta.cap === "skinny" ? 1220 : 1520))));
-        const uNorm = clamp(L.strokeDist / totalLen, 0, 1);
-        const wristProfile = 0.62 + 0.68 * Math.sin(uNorm * Math.PI);
-        const stepDist = baseVel * (st.speedMult || 1.0) * (L.meta.speed || 1.0) * speed * wristProfile * dt;
-
+        const baseVel = getLayerBaseVel(L.meta);
+        const layerSpeed = L.meta.speed || 1.0;
         const sMult = clamp(this.config.spraySize || 1.0, 0.4, 2.0);
         const dabSpacing = Math.max(4, (L.meta.cap === "skinny" ? 8 : (L.meta.cap === "fat" ? 20 : 14)) * sMult);
-        const nDabs = Math.max(1, Math.min(14, Math.ceil(stepDist / dabSpacing)));
-        const subStep = stepDist / nDabs;
 
-        const dabs = [];
-        for (let k = 0; k < nDabs; k++) {
-          L.strokeDist += subStep;
-          const pos = this._samplePolyline(st.pts, Math.min(L.strokeDist, totalLen));
-          const edgeFade = Math.sin(clamp(L.strokeDist / totalLen, 0, 1) * Math.PI);
-          const op = (st.opacity || 0.7) * lerp(0.68, 1.05, edgeFade);
-          dabs.push({ x: pos.x, y: pos.y, dx: pos.dx, dy: pos.dy, opacity: op, scale: st.scale || 1.0 });
-          if (L.strokeDist >= totalLen) break;
-        }
-        this._stampAerosolBatch(dabs);
-
-        if (L.strokeDist >= totalLen) {
-          const prevPass = st.passIndex;
-          const prevEnd = st.pts[st.pts.length - 1];
-          L.strokeIdx += 1;
-          L.strokeDist = 0;
-          if (L.strokeIdx < L.strokes.length) {
-            const nextStroke = L.strokes[L.strokeIdx];
-            const nextPass = nextStroke.passIndex;
-            const nextStart = nextStroke.pts[0];
-            const jumpDist = Math.hypot(nextStart.x - prevEnd.x, nextStart.y - prevEnd.y);
-            if (nextPass !== prevPass) {
-              L.strokeGapTimer = 0.13;
-              this._emitStatus(`PASS 2 · COVERAGE · ${L.meta.name}`);
-            } else if (jumpDist > 140) {
-              L.strokeGapTimer = 0.08;
-            } else {
-              L.strokeGapTimer = L.meta.type === "freehand" ? 0.04 : 0.045;
+        let remDt = dt;
+        let guard = 0;
+        while (remDt > 1e-4 && L.strokeIdx < L.strokes.length && guard < 12) {
+          guard += 1;
+          if (L.strokeGapTimer > 0) {
+            const gapAdvance = remDt * spraySpeed;
+            if (gapAdvance < L.strokeGapTimer) {
+              L.strokeGapTimer -= gapAdvance;
+              remDt = 0;
+              break;
             }
-          } else if (L.meta.type === "drip_block") {
-            this._emitStatus(`PAINT RUNNING · ${L.meta.name}`);
+            remDt -= L.strokeGapTimer / spraySpeed;
+            L.strokeGapTimer = 0;
+            if (remDt <= 1e-4) break;
+          }
+
+          const st = L.strokes[L.strokeIdx];
+          const totalLen = L.strokeLengths[L.strokeIdx];
+          const strokeVelBase = baseVel * (st.speedMult || 1.0) * layerSpeed * spraySpeed;
+          const uMid = clamp((L.strokeDist + strokeVelBase * remDt * 0.5) / totalLen, 0, 1);
+          const wristProfile = 0.62 + 0.68 * Math.sin(uMid * Math.PI);
+          const effVel = Math.max(1, strokeVelBase * wristProfile);
+          const distLeft = Math.max(0, totalLen - L.strokeDist);
+          const stepDist = Math.min(effVel * remDt, distLeft);
+
+          const nDabs = Math.max(1, Math.min(14, Math.ceil(stepDist / dabSpacing)));
+          const subStep = stepDist / nDabs;
+
+          const dabs = [];
+          for (let k = 0; k < nDabs; k++) {
+            L.strokeDist += subStep;
+            const pos = this._samplePolyline(st.pts, Math.min(L.strokeDist, totalLen));
+            const edgeFade = Math.sin(clamp(L.strokeDist / totalLen, 0, 1) * Math.PI);
+            const op = (st.opacity || 0.7) * lerp(0.68, 1.05, edgeFade);
+            dabs.push({ x: pos.x, y: pos.y, dx: pos.dx, dy: pos.dy, opacity: op, scale: st.scale || 1.0 });
+            if (L.strokeDist >= totalLen) break;
+          }
+          this._stampAerosolBatch(dabs);
+
+          if (L.strokeDist >= totalLen - 1e-3) {
+            const usedDt = distLeft / effVel;
+            remDt = Math.max(0, remDt - usedDt);
+            const prevPass = st.passIndex;
+            L.strokeIdx += 1;
+            L.strokeDist = 0;
+            if (L.strokeIdx < L.strokes.length) {
+              const nextStroke = L.strokes[L.strokeIdx];
+              L.strokeGapTimer = getStrokeGap(L.meta, st, nextStroke);
+              if (nextStroke.passIndex !== prevPass) {
+                this._emitStatus(`PASS 2 · COVERAGE · ${L.meta.name}`);
+              }
+            } else if (L.meta.type === "drip_block") {
+              this._emitStatus(`PAINT RUNNING · ${L.meta.name}`);
+            }
+          } else {
+            remDt = 0;
           }
         }
         return;
       }
 
       if (this.state === "peeling" && L) {
-        L.phaseTimer += dt * speed;
+        L.phaseTimer += dt * chromeSpeed;
         if (L.phaseTimer >= L.peelDuration) {
           L.phaseTimer = 0;
           this.stencilOversprayCtx.clearRect(0, 0, this.W, this.H);
@@ -1438,7 +1536,7 @@
       }
 
       if (this.state === "pause" && L) {
-        L.phaseTimer += dt * speed;
+        L.phaseTimer += dt * chromeSpeed;
         if (L.phaseTimer >= L.pauseAfterPeel) {
           this._advanceLayer();
         }

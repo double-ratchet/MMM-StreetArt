@@ -1469,7 +1469,7 @@
     const bboxFrac = (cw * ch) / Math.max(1, w * h);
     const fillDensity = (ink * 4) / Math.max(1, cw * ch);
     const edgeRatio = edges / ink;
-    if (isSpot || bboxFrac < 0.20 || fillDensity < 0.12 || edgeRatio > 0.58) return "skinny";
+    if (isSpot && bboxFrac < 0.15) return "skinny";
     if (bboxFrac >= 0.42 && fillDensity >= 0.34 && edgeRatio < 0.24) return "fat";
     return "stencil";
   }
@@ -1584,8 +1584,8 @@
       card.querySelector(".ltype").onchange = (e) => {
         L.type = e.target.value;
         if (L.type === "mist") L.cap = "fat";
-        else if (L.type === "freehand" || L.type === "spot") L.cap = "skinny";
-        else L.cap = pickAutoCap(L.canvas.getContext("2d").getImageData(0, 0, W, H), W, H, false);
+        else if (L.type === "freehand") L.cap = "skinny";
+        else L.cap = pickAutoCap(L.canvas.getContext("2d").getImageData(0, 0, W, H), W, H, L.type === "spot");
         card.querySelector(".lcap").value = L.cap;
         L.passes = (L.type === "mist" || L.type === "freehand" || L.type === "drip_block") ? 1 : 2;
         schedulePackEstimate();
