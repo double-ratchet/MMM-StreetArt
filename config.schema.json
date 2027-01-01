@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "artworkDirs": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": ["artworks"],
+      "description": "One or more artwork subdirectories inside the module folder."
+    },
+    "shuffle": {
+      "type": "boolean",
+      "default": true,
+      "description": "Shuffle artworks without back-to-back repeats."
+    },
+    "maxHeight": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 500,
+      "description": "Maximum display height in pixels (0 uses native 720px)."
+    },
+    "maxWidth": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Maximum display width in pixels (0 fits the module region width)."
+    },
+    "stencilMode": {
+      "type": "string",
+      "enum": ["cutout", "cardboard", "ghost", "off"],
+      "default": "cutout",
+      "description": "Stencil appearance while spraying."
+    },
+    "stencilVisibility": {
+      "type": "number",
+      "minimum": 0.15,
+      "maximum": 1.0,
+      "default": 0.78,
+      "description": "Opacity and cut-edge bevel contrast of the stencil sheet."
+    },
+    "spraySpeed": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2.0,
+      "default": 1.0,
+      "description": "Spraying and peel speed multiplier."
+    },
+    "spraySize": {
+      "type": "number",
+      "minimum": 0.45,
+      "maximum": 1.8,
+      "default": 1.25,
+      "description": "Spray cone width multiplier."
+    },
+    "oversprayOpacity": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.46,
+      "description": "Amount of overspray collected on the stencil before peel."
+    },
+    "grainAmount": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.68,
+      "description": "Aerosol stipple coarseness."
+    },
+    "undersprayAmount": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.55,
+      "description": "Soft localized edge bleed under stencil cutouts."
+    },
+    "wallTooth": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.48,
+      "description": "Subtle plaster texture inside painted pixels."
+    },
+    "dripAmount": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.5,
+      "default": 0.85,
+      "description": "Gravity drip frequency and length on layers with drips enabled."
+    },
+    "wetSheen": {
+      "type": "boolean",
+      "default": true,
+      "description": "Brief glossy highlight behind the moving nozzle before paint dries matte."
+    },
+    "mistPlume": {
+      "type": "boolean",
+      "default": true,
+      "description": "Airborne spray fog at the active nozzle tip."
+    },
+    "holdSeconds": {
+      "type": "number",
+      "minimum": 0,
+      "default": 15,
+      "description": "Seconds to hold the completed artwork at 0% CPU before transitioning."
+    },
+    "transitionStyle": {
+      "type": "string",
+      "enum": ["fade", "roller"],
+      "default": "fade",
+      "description": "Exit transition between pieces."
+    },
+    "betweenPauseMs": {
+      "type": "integer",
+      "minimum": 50,
+      "default": 400,
+      "description": "Blank pause in milliseconds between pieces."
+    },
+    "showCaption": {
+      "type": "boolean",
+      "default": false,
+      "description": "Show artist, title, and year in the bottom-right corner during the hold."
+    },
+    "targetFps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 24,
+      "description": "Frame rate cap while animating."
+    },
+    "include": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": [],
+      "description": "Optional list of artwork folder IDs to include exclusively."
+    },
+    "exclude": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": [],
+      "description": "Optional list of artwork folder IDs to skip."
+    }
+  }
+}
